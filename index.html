@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>CarBook</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#14171c;--muted:#6b7280;--line:#e5e7eb;--accent:#1f9d55;--ink:#fff;--sales:#2563eb;--extra:#7c3aed;--exp:#d97706;--bad:#b91c1c;--good:#15803d}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1115;--card:#181b21;--text:#eef0f3;--muted:#9aa1ab;--line:#2a2f37;--bad:#f87171;--good:#4ade80}}
+:root[data-theme="dark"]{--bg:#0f1115;--card:#181b21;--text:#eef0f3;--muted:#9aa1ab;--line:#2a2f37;--bad:#f87171;--good:#4ade80}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:84px}
+header{padding:16px 16px 4px}h1{font-size:20px;margin:0}.sub{color:var(--muted);font-size:13px}
+main{padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.card h3{margin:0 0 6px;font-size:15px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0}.row+.row{border-top:1px solid var(--line)}
+.big{font-size:28px;font-weight:700}.muted{color:var(--muted)}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+.amt{font-size:26px;font-weight:700;text-align:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer}
+.primary{background:var(--accent);color:var(--ink);width:100%;font-weight:600;margin-top:16px}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.danger{background:transparent;border:1px solid var(--bad);color:var(--bad);width:100%;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:9px 12px;font-size:14px}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.big-toggle{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:12px}
+.big-toggle button{background:transparent;color:var(--muted);font-weight:600;padding:10px}
+.big-toggle button.on{background:var(--accent);color:#fff}
+.seg{display:flex;gap:6px;margin:12px 0 0}
+.seg button{flex:1;padding:8px;background:var(--card);border:1px solid var(--line);color:var(--text);font-size:13px}
+.seg button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;color:#fff;font-weight:600;white-space:nowrap}
+.tag.sales{background:var(--sales)}.tag.extra{background:var(--extra)}.tag.exp{background:var(--exp)}.tag.earn{background:var(--good)}
+.item{cursor:pointer}.item .muted{font-size:13px}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}.bar>div{height:100%;background:var(--sales)}
+.status{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:13px}
+.status.ok{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.status.no{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.alert{border-color:var(--exp);background:color-mix(in srgb,var(--exp) 10%,var(--card))}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.tabs button{flex:1;background:transparent;color:var(--muted);padding:8px 2px;font-size:12px}
+.tabs button.on{color:var(--accent);font-weight:700}
+.tabs svg{display:block;margin:0 auto 2px;width:22px;height:22px}
+.hidden{display:none}.empty{text-align:center;color:var(--muted);padding:18px 8px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.toast.show{opacity:1}
+.neg{color:var(--bad)}.pos{color:var(--good)}
+</style>
+</head>
+<body>
+<header><h1 id="title">CarBook</h1><div class="sub" id="hello">Payments to the owner and car expenses</div></header>
+<main>
+
+<!-- ADD -->
+<section id="v-add">
+  <div class="big-toggle" id="mode">
+    <button data-m="pay" class="on">Pay <span class="oname">Eve</span></button>
+    <button data-m="exp">Car expense</button>
+    <button data-m="earn">Bolt earnings</button>
+  </div>
+
+  <div class="card">
+    <label for="f-amt">Amount (GH¢)</label>
+    <input id="f-amt" class="amt" inputmode="decimal" placeholder="0">
+
+    <div id="pay-fields">
+      <label>What is it for?</label>
+      <div class="chips" id="f-ptype">
+        <button data-t="sales" class="on">Daily sales</button>
+        <button data-t="extra">Other request</button>
+      </div>
+    </div>
+
+    <div id="exp-fields" class="hidden">
+      <label>Expense type</label>
+      <div class="chips" id="f-cat">
+        <button data-c="petrol" class="on">Petrol</button>
+        <button data-c="servicing">Servicing / repair</button>
+        <button data-c="bolt">Bolt commission</button>
+        <button data-c="misc">Miscellaneous</button>
+      </div>
+      <div id="part-wrap" class="hidden">
+        <label>What was worked on?</label>
+        <div class="chips" id="f-part"></div>
+      </div>
+      <div class="grid2">
+        <div><label for="f-paidby">Paid by</label>
+          <select id="f-paidby"><option value="driver">Driver</option><option value="owner">Owner (<span>Eve</span>)</option></select></div>
+        <div><label for="f-odo">Odometer km (optional)</label><input id="f-odo" inputmode="numeric" placeholder="e.g. 84500"></div>
+      </div>
+      <div id="litres-wrap"><label for="f-litres">Litres (optional)</label><input id="f-litres" inputmode="decimal" placeholder="e.g. 15"></div>
+    </div>
+
+    <div class="grid2">
+      <div><label for="f-date">Date</label><input type="date" id="f-date"></div>
+      <div><label for="f-time">Time</label><input type="time" id="f-time"></div>
+    </div>
+    <div class="grid2" id="how-wrap">
+      <div><label for="f-how">Method</label>
+        <select id="f-how"><option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option></select></div>
+      <div><label for="f-ref">Reference (optional)</label><input id="f-ref" placeholder="MoMo ID / receipt no."></div>
+    </div>
+    <label for="f-note" id="note-label">Note (optional)</label>
+    <textarea id="f-note" placeholder=""></textarea>
+
+    <button class="primary" id="save">Save</button>
+    <button class="danger hidden" id="del">Delete this entry</button>
+    <button class="ghost hidden" id="cancel" style="width:100%;margin-top:8px">Cancel edit</button>
+  </div>
+
+  <div id="service-alert"></div>
+  <div class="card" id="today-box"></div>
+</section>
+
+<!-- RECORD -->
+<section id="v-list" class="hidden">
+  <div class="seg" id="seg"></div>
+  <div class="seg" id="nav" style="margin-top:6px"></div>
+  <div class="card" id="target-box"></div>
+  <div class="card" id="exp-box"></div>
+  <div class="card" id="net-box"></div>
+  <div class="seg" id="filter"></div>
+  <div id="list"></div>
+  <button class="primary" id="share">Send this report on Telegram</button>
+</section>
+
+<!-- SETTINGS -->
+<section id="v-set" class="hidden">
+  <div class="card">
+    <h3>Car and people</h3>
+    <label for="s-owner">Car owner's name</label><input id="s-owner" placeholder="Eve">
+    <label for="s-name">Driver's name</label><input id="s-name">
+    <label for="s-car">Car</label><input id="s-car" placeholder="Mitsubishi Mirage, GR 0000-00">
+  </div>
+  <div class="card">
+    <h3>Targets</h3>
+    <label for="s-daily">Daily sales to owner (GH¢)</label><input id="s-daily" inputmode="decimal" placeholder="200">
+    <label for="s-days">Working days per week</label>
+    <select id="s-days"><option value="7">7 days</option><option value="6">6 days (Sunday off)</option><option value="5">5 days</option></select>
+    <div class="muted" style="font-size:13px;margin-top:8px" id="target-preview"></div>
+  </div>
+  <div class="card">
+    <h3>Service reminder</h3>
+    <label for="s-svc">Service every (km)</label><input id="s-svc" inputmode="numeric" placeholder="5000">
+    <label for="s-lastsvc">Odometer at last service (km)</label><input id="s-lastsvc" inputmode="numeric" placeholder="e.g. 80000">
+  </div>
+  <button class="primary" id="save-set">Save settings</button>
+  <div class="card">
+    <div class="row"><span>Download everything (CSV for Excel)</span><button class="ghost" id="csv">Export</button></div>
+    <div class="row"><span class="muted" id="store-info"></span></div>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="add" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+  <button data-v="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Report</button>
+  <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
+if(tg){try{tg.ready();tg.expand();document.documentElement.dataset.theme=tg.colorScheme==='dark'?'dark':'light';}catch(e){}}
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(String(v||'').replace(/,/g,''));return isFinite(n)?n:0;};
+const money=n=>(n<0?'−':'')+'GH¢'+(Math.round(Math.abs(n)*100)/100).toLocaleString('en-GH',{maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today=()=>iso(new Date());
+const now=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`;};
+const D=s=>new Date(s+'T12:00');
+const nice=s=>D(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2000);}
+function haptic(){try{tg.HapticFeedback.notificationOccurred('success');}catch(e){}}
+function ask(msg,cb){if(inTG&&tg.showConfirm){try{tg.showConfirm(msg,cb);return;}catch(e){}}cb(confirm(msg));}
+
+const CAT={petrol:'Petrol',servicing:'Servicing / repair',bolt:'Bolt commission',misc:'Miscellaneous'};
+const PARTS=['Oil change','Tyre','Brakes','Fuel pump','Engine','Radiator','Battery','Gearbox','Suspension','Door / body','AC','Lights / electrics','Car wash','Other'];
+
+/* ---- storage: Telegram CloudStorage (follows his account) + local copy ---- */
+const CS=inTG&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')?tg.CloudStorage:null;
+const LKEY='carbook_v1';
+let db={settings:{owner:'Eve',daily:200,days:7,svc:5000},items:{}};
+const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY)||'null');}catch(e){return null;}};
+const lsSet=()=>{try{localStorage.setItem(LKEY,JSON.stringify(db));}catch(e){}};
+const cs=(fn,...a)=>new Promise(r=>{try{CS[fn](...a,(e,v)=>r(e?null:v));}catch(e){r(null);}});
+async function load(){
+  const l=lsGet(); if(l) db=l;
+  if(CS){
+    const keys=await cs('getKeys')||[];
+    if(keys.length){
+      const vals={}; for(let i=0;i<keys.length;i+=50) Object.assign(vals,await cs('getItems',keys.slice(i,i+50))||{});
+      const f={settings:db.settings,items:{}};
+      keys.forEach(k=>{try{if(k==='settings')f.settings=JSON.parse(vals[k]);else if(k.startsWith('i_'))f.items[k.slice(2)]=JSON.parse(vals[k]);}catch(e){}});
+      db=f; lsSet();
+    }
+  }
+  $('store-info').textContent=CS?'Saved to your Telegram account, so nothing is lost if you change phones.':'Saved on this phone only. Open it inside Telegram to keep it on your account.';
+}
+async function put(id,x){if(x)db.items[id]=x;else delete db.items[id];lsSet();if(CS){x?await cs('setItem','i_'+id,JSON.stringify(x)):await cs('removeItem','i_'+id);}}
+async function putSettings(){lsSet();if(CS)await cs('setItem','settings',JSON.stringify(db.settings));}
+const owner=()=>db.settings.owner||'Eve';
+const all=()=>Object.entries(db.items).sort((a,b)=>(b[1].date+(b[1].time||'')).localeCompare(a[1].date+(a[1].time||'')));
+
+/* ---- add form ---- */
+let mode='pay',ptype='sales',cat='petrol',part='',editing=null;
+function chips(el,attr,cur,cb){el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset[attr]===cur);b.onclick=()=>cb(b.dataset[attr]);});}
+$('f-part').innerHTML=PARTS.map(p=>`<button data-p="${p}">${p}</button>`).join('');
+function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('how-wrap').classList.toggle('hidden',m==='earn');refreshNote();if(!editing)prefillAmt();}
+function setP(t){ptype=t;chips($('f-ptype'),'t',t,setP);refreshNote();if(!editing)prefillAmt();}
+function setCat(c){cat=c;chips($('f-cat'),'c',c,setCat);$('part-wrap').classList.toggle('hidden',c!=='servicing');$('litres-wrap').classList.toggle('hidden',c!=='petrol');refreshNote();if(!editing)prefillAmt();}
+function setPart(p){part=part===p?'':p;chips($('f-part'),'p',part,setPart);}
+function prefillAmt(){$('f-amt').value=(mode==='pay'&&ptype==='sales')?(db.settings.daily||''):'';}
+function needsNote(){return (mode==='pay'&&ptype==='extra')||(mode==='exp'&&(cat==='servicing'||cat==='misc'));}
+function refreshNote(){
+  const req=needsNote();
+  $('note-label').textContent=req?'Details (required)':'Note (optional)';
+  $('f-note').placeholder=mode==='earn'?'e.g. 14 trips, rainy day':mode==='pay'&&ptype==='extra'?'What did '+owner()+' ask for? e.g. advance, insurance, road worthy'
+    :cat==='servicing'?'What was wrong and what was done? e.g. front left tyre burst, replaced with used tyre; mechanic: Kofi, Abossey Okai'
+    :mode!=='exp'?'':cat==='misc'?'What was it for? e.g. police fine, parking, car wash':'';
+}
+function resetForm(){
+  editing=null;part='';chips($('f-part'),'p','',setPart);
+  ['f-ref','f-note','f-odo','f-litres'].forEach(i=>$(i).value='');
+  $('f-date').value=today();$('f-time').value=now();$('f-how').value='MoMo';$('f-paidby').value='driver';
+  setMode(mode);setP('sales');setCat('petrol');prefillAmt();
+  $('save').textContent='Save';$('del').classList.add('hidden');$('cancel').classList.add('hidden');
+}
+function edit(id){
+  const x=db.items[id];editing=id;
+  setMode(x.kind);if(x.kind==='pay')setP(x.type);else{setCat(x.cat);part=x.part||'';chips($('f-part'),'p',part,setPart);}
+  $('f-amt').value=x.amount;$('f-date').value=x.date;$('f-time').value=x.time||'';$('f-how').value=x.how||'MoMo';$('f-ref').value=x.ref||'';
+  $('f-note').value=x.note||'';$('f-odo').value=x.odo||'';$('f-litres').value=x.litres||'';$('f-paidby').value=x.paidby||'driver';
+  $('save').textContent='Update';$('del').classList.remove('hidden');$('cancel').classList.remove('hidden');go('add');
+}
+$('save').onclick=async()=>{
+  const amount=num($('f-amt').value); if(amount<=0){toast('Enter the amount');$('f-amt').focus();return;}
+  const note=$('f-note').value.trim();
+  if(needsNote()&&!note){toast('Please add details');$('f-note').focus();return;}
+  const x={kind:mode,amount,date:$('f-date').value||today(),time:$('f-time').value||'',how:$('f-how').value,ref:$('f-ref').value.trim(),note};
+  if(mode==='pay')x.type=ptype;
+  else{x.cat=cat;x.paidby=$('f-paidby').value;if(num($('f-odo').value))x.odo=num($('f-odo').value);
+    if(cat==='servicing'&&part)x.part=part;if(cat==='petrol'&&num($('f-litres').value))x.litres=num($('f-litres').value);
+    if(cat==='servicing'&&x.odo&&/oil|service/i.test((part||'')+' '+note)){db.settings.lastsvc=x.odo;putSettings();}}
+  const id=editing||(Date.now().toString(36)+Math.random().toString(36).slice(2,5));
+  await put(id,x);haptic();toast((editing?'Updated ':'Saved ')+money(amount));resetForm();renderToday();
+};
+$('del').onclick=()=>{const id=editing;ask('Delete this '+money(db.items[id].amount)+' entry?',async ok=>{if(!ok)return;await put(id,null);toast('Deleted');resetForm();renderToday();});};
+$('cancel').onclick=resetForm;
+
+function label(x){return x.kind==='earn'?'Bolt earnings':x.kind==='pay'?(x.type==='sales'?'Daily sales':'Other request'):(CAT[x.cat]+(x.part?' · '+x.part:''));}
+function rowHTML(id,x){
+  const tag=x.kind==='earn'?'earn':x.kind==='pay'?(x.type==='sales'?'sales':'extra'):'exp';
+  return `<div class="row item" data-id="${id}"><div style="min-width:0">
+    <span class="tag ${tag}">${esc(label(x))}</span>
+    <div class="muted">${nice(x.date)}${x.time?' · '+x.time:''}${x.kind==='exp'&&x.paidby==='owner'?' · paid by '+esc(owner()):''}${x.how?' · '+esc(x.how):''}${x.ref?' · '+esc(x.ref):''}${x.odo?' · '+x.odo.toLocaleString()+' km':''}${x.litres?' · '+x.litres+' L':''}</div>
+    ${x.note?`<div style="font-size:13px">${esc(x.note)}</div>`:''}</div><b>${money(x.amount)}</b></div>`;
+}
+function bind(el){el.querySelectorAll('.item').forEach(r=>r.onclick=()=>edit(r.dataset.id));}
+
+function renderToday(){
+  const t=today(),list=all().filter(([,x])=>x.date===t);
+  const sales=sum(list,x=>x.kind==='pay'&&x.type==='sales'),extra=sum(list,x=>x.kind==='pay'&&x.type==='extra'),exp=sum(list,x=>x.kind==='exp'),earn=sum(list,x=>x.kind==='earn'),expD=sum(list,x=>x.kind==='exp'&&x.paidby!=='owner');
+  const daily=num(db.settings.daily),left=daily-sales;
+  $('today-box').innerHTML=`<h3>Today, ${nice(t)}</h3>
+    <div class="row"><span>Daily sales sent</span><b>${money(sales)}${daily?` <span class="muted" style="font-weight:400">of ${money(daily)}</span>`:''}</b></div>
+    ${daily&&isWorkDay(D(t))?`<div class="row"><span>${left>0?'Still to send today':'Daily target'}</span><b class="${left>0?'neg':'pos'}">${left>0?money(left):'Made ✓'}</b></div>`:''}
+    ${extra?`<div class="row"><span>Other requests sent</span><b>${money(extra)}</b></div>`:''}
+    <div class="row"><span>Expenses today</span><b>${money(exp)}</b></div>
+    ${earn?`<div class="row"><span>Bolt earnings</span><b>${money(earn)}</b></div><div class="row"><span><b>He keeps today</b></span><b class="${earn-sales-extra-expD<0?'neg':'pos'}">${money(earn-sales-extra-expD)}</b></div>`:''}
+    ${list.length?list.map(([id,x])=>rowHTML(id,x)).join(''):'<div class="empty">Nothing logged today yet.</div>'}`;
+  bind($('today-box'));
+  // service reminder
+  const s=db.settings,lastOdo=Math.max(0,...Object.values(db.items).map(x=>x.odo||0));
+  const due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
+  $('service-alert').innerHTML=due&&lastOdo&&lastOdo>=due-500?`<div class="card alert"><b>${lastOdo>=due?'Service overdue':'Service due soon'}</b><div class="muted" style="font-size:13px">Last reading ${lastOdo.toLocaleString()} km · service due at ${due.toLocaleString()} km</div></div>`:'';
+}
+const sum=(list,f)=>list.filter(([,x])=>f(x)).reduce((s,[,x])=>s+x.amount,0);
+
+/* ---- targets ---- */
+function isWorkDay(d){const n=num(db.settings.days)||7;if(n>=7)return true;if(n===6)return d.getDay()!==0;return d.getDay()!==0&&d.getDay()!==6;}
+function workDays(from,to){let n=0;const d=D(from),e=D(to);while(d<=e){if(isWorkDay(d))n++;d.setDate(d.getDate()+1);}return n;}
+
+/* ---- report ---- */
+let period='month',offset=0,filter='all';
+function range(){
+  const t=D(today());
+  if(period==='week'){const f=new Date(t);f.setDate(t.getDate()-((t.getDay()+6)%7)+offset*7);const e=new Date(f);e.setDate(f.getDate()+6);return {from:iso(f),to:iso(e),label:`Week of ${nice(iso(f))}`};}
+  if(period==='month'){const f=new Date(t.getFullYear(),t.getMonth()+offset,1,12),e=new Date(t.getFullYear(),t.getMonth()+offset+1,0,12);return {from:iso(f),to:iso(e),label:f.toLocaleDateString('en-GB',{month:'long',year:'numeric'})};}
+  const ds=Object.values(db.items).map(x=>x.date).sort();return {from:ds[0]||today(),to:today(),label:'All time'};
+}
+function report(){
+  const r=range(),list=all().filter(([,x])=>x.date>=r.from&&x.date<=r.to);
+  const sales=sum(list,x=>x.kind==='pay'&&x.type==='sales'),extra=sum(list,x=>x.kind==='pay'&&x.type==='extra');
+  const first=Object.values(db.items).map(x=>x.date).sort()[0]||today();
+  const from=r.from<first?first:r.from;
+  const daily=num(db.settings.daily),target=from>r.to?0:daily*workDays(from,r.to);
+  const toDate=r.to>today()?today():r.to,targetSoFar=from>toDate?0:daily*workDays(from,toDate);
+  const cats={};Object.keys(CAT).forEach(c=>cats[c]=sum(list,x=>x.kind==='exp'&&x.cat===c));
+  const earn=sum(list,x=>x.kind==='earn'),expDriver=sum(list,x=>x.kind==='exp'&&x.paidby!=='owner'),expOwner=sum(list,x=>x.kind==='exp'&&x.paidby==='owner');
+  const missed=[];if(daily){const d=D(from),e=D(toDate);while(d<=e){const k=iso(d);if(isWorkDay(d)&&k<today()){const s=sum(list,x=>x.date===k&&x.kind==='pay'&&x.type==='sales');if(s<daily)missed.push([k,daily-s]);}d.setDate(d.getDate()+1);}}
+  return {r,list,earn,sales,extra,target,targetSoFar,cats,expDriver,expOwner,missed,finished:r.to<today(),days:from>r.to?0:workDays(from,r.to)};
+}
+function renderList(){
+  $('seg').innerHTML=[['week','Week'],['month','Month'],['all','All time']].map(([k,t])=>`<button data-k="${k}" class="${k===period?'on':''}">${t}</button>`).join('');
+  $('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{period=b.dataset.k;offset=0;renderList();});
+  const R=report();
+  $('nav').innerHTML=period==='all'?'':`<button id="prev">‹ Previous</button><button disabled style="opacity:1;font-weight:700">${R.r.label}</button><button id="next" ${offset>=0?'disabled style="opacity:.4"':''}>Next ›</button>`;
+  if(period!=='all'){$('prev').onclick=()=>{offset--;renderList();};$('next').onclick=()=>{if(offset<0){offset++;renderList();}};}
+  const goal=R.finished?R.target:R.targetSoFar,made=R.sales>=goal,pct=R.target?Math.min(100,R.sales/R.target*100):0;
+  $('target-box').innerHTML=`<h3>Daily sales to ${esc(owner())}</h3>
+    <div class="big">${money(R.sales)}</div>
+    ${R.target?`<div class="bar"><div style="width:${pct}%"></div></div>
+    <div class="row"><span>Target for ${period==='all'?'this period':'the '+period} (${R.days} days × ${money(num(db.settings.daily))})</span><b>${money(R.target)}</b></div>
+    <div class="row"><span>${R.finished?'Result':'Target so far'}${R.finished?'':' ('+money(R.targetSoFar)+')'}</span>
+      <span class="status ${made?'ok':'no'}">${made?(R.sales>goal?'Made, ahead by '+money(R.sales-goal):'Target made'):'Short by '+money(goal-R.sales)}</span></div>`:''}
+    ${R.extra?`<div class="row"><span><span class="tag extra">Other requests</span></span><b>${money(R.extra)}</b></div>`:''}
+    <div class="row"><span>Total sent to ${esc(owner())}</span><b>${money(R.sales+R.extra)}</b></div>
+    ${R.missed.length?`<div class="muted" style="font-size:13px;margin-top:6px">Days short: ${R.missed.slice(0,10).map(([d,a])=>nice(d)+' ('+money(a)+')').join(', ')}${R.missed.length>10?' …':''}</div>`:''}`;
+  $('exp-box').innerHTML=`<h3>Car expenses</h3>
+    ${Object.keys(CAT).map(c=>`<div class="row"><span>${CAT[c]}</span><b>${money(R.cats[c])}</b></div>`).join('')}
+    <div class="row"><span>Total expenses</span><b>${money(R.expDriver+R.expOwner)}</b></div>
+    ${R.expOwner?`<div class="row"><span class="muted">Paid by driver / by ${esc(owner())}</span><span class="muted">${money(R.expDriver)} / ${money(R.expOwner)}</span></div>`:''}`;
+  const kept=R.earn-R.sales-R.extra-R.expDriver;
+  $('net-box').innerHTML=`<h3>What he keeps</h3>
+    <div class="row"><span>Bolt earnings</span><b>${money(R.earn)}</b></div>
+    <div class="row"><span>Sent to ${esc(owner())}</span><span>− ${money(R.sales+R.extra)}</span></div>
+    <div class="row"><span>Expenses he paid</span><span>− ${money(R.expDriver)}</span></div>
+    <div class="row"><span><b>He keeps</b></span><span class="big ${kept<0?'neg':'pos'}">${money(kept)}</span></div>
+    ${R.earn?'':'<div class="muted" style="font-size:13px">Log Bolt earnings each day to see this.</div>'}`;
+  $('filter').innerHTML=[['all','All'],['pay','Payments'],['exp','Expenses'],['earn','Earnings']].map(([k,t])=>`<button data-k="${k}" class="${k===filter?'on':''}">${t}</button>`).join('');
+  $('filter').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.k;renderList();});
+  const shown=R.list.filter(([,x])=>filter==='all'||x.kind===filter);
+  $('list').innerHTML=shown.length?`<div class="card">${shown.map(([id,x])=>rowHTML(id,x)).join('')}</div>`:'<div class="empty">No entries in this period.</div>';
+  bind($('list'));
+}
+$('share').onclick=()=>{
+  const R=report(),s=db.settings,goal=R.finished?R.target:R.targetSoFar;
+  const L=[`${s.car||'Car'} report: ${R.r.label}`,s.name?`Driver: ${s.name}`:null,'',
+    `PAYMENTS TO ${owner().toUpperCase()}`,
+    ...R.list.filter(([,x])=>x.kind==='pay').reverse().map(([,x])=>`${nice(x.date)}${x.time?' '+x.time:''}: ${money(x.amount)} (${x.type==='sales'?'daily sales':'other: '+x.note})${x.ref?' ref '+x.ref:''}`),
+    `Daily sales: ${money(R.sales)}${R.target?` of ${money(R.target)} target, ${R.sales>=goal?'target made':'short by '+money(goal-R.sales)}`:''}`,
+    R.extra?`Other requests: ${money(R.extra)}`:null,`Total sent: ${money(R.sales+R.extra)}`,'',
+    'EXPENSES',
+    ...R.list.filter(([,x])=>x.kind==='exp').reverse().map(([,x])=>`${nice(x.date)}: ${money(x.amount)} ${label(x)}${x.note?' ('+x.note+')':''}${x.paidby==='owner'?' [paid by '+owner()+']':''}`),
+    ...Object.keys(CAT).filter(c=>R.cats[c]).map(c=>`${CAT[c]}: ${money(R.cats[c])}`),
+    `Total expenses: ${money(R.expDriver+R.expOwner)}`].filter(x=>x!==null).join('\n');
+  if(inTG){try{tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(' ')+'&text='+encodeURIComponent(L));return;}catch(e){}}
+  if(navigator.share)navigator.share({text:L}).catch(()=>{});else{navigator.clipboard&&navigator.clipboard.writeText(L);toast('Report copied');}
+};
+
+/* ---- settings ---- */
+function previewTarget(){const d=num($('s-daily').value),n=num($('s-days').value)||7;$('target-preview').textContent=d?`Weekly target ${money(d*n)} · monthly target about ${money(Math.round(d*n*30.4/7))}`:'';}
+['s-daily','s-days'].forEach(i=>$(i).addEventListener('input',previewTarget));
+function fillSet(){const s=db.settings;$('s-owner').value=s.owner||'Eve';$('s-name').value=s.name||'';$('s-car').value=s.car||'';$('s-daily').value=s.daily??200;$('s-days').value=String(s.days||7);$('s-svc').value=s.svc||'';$('s-lastsvc').value=s.lastsvc||'';previewTarget();}
+$('save-set').onclick=async()=>{Object.assign(db.settings,{owner:$('s-owner').value.trim()||'Eve',name:$('s-name').value.trim(),car:$('s-car').value.trim(),daily:num($('s-daily').value),days:num($('s-days').value)||7,svc:num($('s-svc').value),lastsvc:num($('s-lastsvc').value)});await putSettings();greet();haptic();toast('Settings saved');};
+$('csv').onclick=()=>{
+  const rows=[['Date','Time','Kind','Type','Part','Amount (GHS)','Paid by','Method','Reference','Odometer km','Litres','Details']];
+  all().reverse().forEach(([,x])=>rows.push([x.date,x.time,x.kind==='earn'?'Bolt earnings':x.kind==='pay'?'Payment to '+owner():'Expense',x.kind==='earn'?'':x.kind==='pay'?(x.type==='sales'?'Daily sales':'Other request'):CAT[x.cat],x.part||'',x.amount,x.kind==='exp'?(x.paidby==='owner'?owner():'Driver'):'',x.how,x.ref,x.odo||'',x.litres||'',x.note]));
+  const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='carbook.csv';a.click();
+};
+
+function greet(){
+  document.querySelectorAll('.oname').forEach(e=>e.textContent=owner());
+  $('f-paidby').options[1].textContent='Owner ('+owner()+')';
+  $('title').textContent='CarBook';
+  const n=db.settings.name||(inTG&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name);
+  $('hello').textContent=[n,db.settings.car].filter(Boolean).join(' · ')||'Payments to '+owner()+' and car expenses';
+}
+function go(v){['add','list','set'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='list')renderList();if(v==='set')fillSet();if(v==='add')renderToday();window.scrollTo(0,0);}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+(async()=>{await load();greet();resetForm();renderToday();})();
+</script>
+</body>
+</html>
