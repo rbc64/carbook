@@ -111,7 +111,7 @@ function workDays(from, to, days, off) {
   while (d <= e) { const w = d.getUTCDay(); if ((days >= 7 || (days === 6 && w !== 0) || (days <= 5 && w !== 0 && w !== 6)) && !(off && off.has(isoDay(d)))) n++; d.setUTCDate(d.getUTCDate() + 1); }
   return n;
 }
-function counts(x) { return !((x.kind === 'exp' || x.kind === 'off') && x.ask && x.status !== 'ok'); } // waiting for approval: not counted yet
+function counts(x) { return !(((x.kind === 'exp' || x.kind === 'off') && x.ask && x.status !== 'ok') || (x.kind === 'pay' && x.status === 'draft')); } // waiting for approval: not counted yet
 const offDays = items => new Set(items.filter(x => x.kind === 'off' && counts(x)).map(x => x.date));
 async function monthSummary(env, book, month) { // month = 'YYYY-MM'
   const s = JSON.parse(book.settings || '{}'), daily = Number(s.daily) || 0, days = Number(s.days) || 7;
@@ -214,7 +214,7 @@ async function respondReset(env, book, role, agree) {
 async function itemsOf(env, bookId, role) {
   const { results } = await env.DB.prepare('SELECT id,data,status,status_at FROM items WHERE book_id=?').bind(bookId).all();
   const out = {};
-  for (const r of results) { try { const x = JSON.parse(r.data); if (role !== 'driver' && (x.kind === 'earn' || x.kind === 'trip')) continue; out[r.id] = { ...x, status: r.status, status_at: r.status_at }; } catch {} } // driver's earnings stay private
+  for (const r of results) { try { const x = JSON.parse(r.data); if (role !== 'driver' && (x.kind === 'earn' || x.kind === 'trip' || r.status === 'draft')) continue; out[r.id] = { ...x, status: r.status, status_at: r.status_at }; } catch {} } // driver's earnings stay private
   if (env.BOT_TOKEN) for (const x of Object.values(out)) if (x.photo) x.photo_url = `/photo?id=${x.photo}&s=${await photoSig(env, x.photo)}`;
   return out;
 }
@@ -434,15 +434,34 @@ async function api(req, env, path) {
     }
     if (x.kind === 'off' && book.owner_id) x.ask = true;
     if (x.ask && !book.owner_id) delete x.ask;
-    if (old) await env.DB.prepare('UPDATE items SET data=?, updated=?, status=CASE WHEN status=\'no\' THEN \'pending\' ELSE status END WHERE id=?').bind(JSON.stringify(x), Date.now(), id).run();
-    else await env.DB.prepare('INSERT INTO items (id,book_id,data,created,updated) VALUES (?,?,?,?,?)').bind(id, book.id, JSON.stringify(x), Date.now(), Date.now()).run();
-    if (!old && x.kind === 'pay' && book.owner_id) {
+    // Payments stay on the driver's side ("draft") until the driver chooses to send them to the owner.
+    const sendNow = x.kind === 'pay' && !!body.send && !!book.owner_id && (!old || old.status === 'draft');
+    if (x.kind === 'pay' && body.send && !book.owner_id) return err('Invite the owner first, then you can send payments to them', 409);
+    if (old) await env.DB.prepare(`UPDATE items SET data=?, updated=?, status=${sendNow ? "'pending'" : "CASE WHEN status='no' THEN 'pending' ELSE status END"} WHERE id=?`).bind(JSON.stringify(x), Date.now(), id).run();
+    else await env.DB.prepare('INSERT INTO items (id,book_id,data,status,created,updated) VALUES (?,?,?,?,?,?)').bind(id, book.id, JSON.stringify(x), x.kind === 'pay' && !sendNow ? 'draft' : 'pending', Date.now(), Date.now()).run();
+    if (sendNow) {
       await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: payLine(x, carOf(book)), reply_markup: confirmKb(id) });
     }
     if (!old && x.ask && book.owner_id) {
       await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: lineFor(x, carOf(book)), reply_markup: approveKb(id) });
     }
-    return json({ ok: true, id });
+    return json({ ok: true, id, status: x.kind === 'pay' ? (sendNow ? 'pending' : (old ? old.status : 'draft')) : undefined });
+  }
+
+  if (path === 'send') { // send saved payments to the owner
+    if (!isDriver) return err('Only the driver sends payments', 403);
+    if (!book.owner_id) return err('Invite the owner first, then you can send payments to them', 409);
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 100);
+    let n = 0;
+    for (const id of ids) {
+      const row = await env.DB.prepare("SELECT data FROM items WHERE id=? AND book_id=? AND status='draft'").bind(id, book.id).first();
+      if (!row) continue;
+      const x = JSON.parse(row.data); if (x.kind !== 'pay') continue;
+      await env.DB.prepare("UPDATE items SET status='pending', updated=? WHERE id=?").bind(Date.now(), id).run();
+      await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: payLine(x, carOf(book)), reply_markup: confirmKb(id) });
+      n++;
+    }
+    return json({ ok: true, sent: n });
   }
 
   if (path === 'delete') {
@@ -734,7 +753,7 @@ async function remind(env) {
     if (!b.driver_id || !daily || s.remind === false) continue;
     if ((days === 6 && dow === 0) || (days === 5 && (dow === 0 || dow === 6))) continue;
     const { results: rows } = await env.DB.prepare('SELECT data,status FROM items WHERE book_id=?').bind(b.id).all();
-    const its = rows.map(r => ({ ...JSON.parse(r.data), status: r.status }));
+    const its = rows.map(r => ({ ...JSON.parse(r.data), status: r.status })).filter(x => x.status !== 'draft');
     if (offDays(its).has(today)) continue;
     const sent = its.filter(x => x.kind === 'pay' && x.type === 'sales' && x.date === today).reduce((a, x) => a + x.amount, 0);
     if (sent >= daily) continue;

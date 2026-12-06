@@ -179,6 +179,7 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
     <textarea id="f-note" placeholder=""></textarea>
 
     <button class="primary" id="save">Save</button>
+    <button class="primary hidden" id="save-send" style="background:var(--sales);margin-top:8px">Save and send to owner</button>
     <button class="danger hidden" id="del">Delete this entry</button>
     <button class="ghost hidden" id="cancel" style="width:100%;margin-top:8px">Cancel edit</button>
   </div>
@@ -312,9 +313,9 @@ async function loadCloud(){
 function storeInfo(){
   $('store-info').textContent=SHARED?'Saved on the CarBook server and shared between the driver and the owner.':CS?'Saved to your Telegram account, so nothing is lost if you change phones.':'Saved on this phone only. Open it inside Telegram to keep it on your account.';
 }
-async function put(id,x){
+async function put(id,x,send){
   if(SHARED){
-    if(x){ await api('item',{id,item:x}); db.items[id]=Object.assign({status:(db.items[id]||{}).status||'pending'},x); }
+    if(x){ const r=await api('item',{id,item:x,send:!!send}); db.items[id]=Object.assign({status:r.status||(db.items[id]||{}).status||'pending'},x); }
     else { await api('delete',{id}); delete db.items[id]; }
     return;
   }
@@ -329,7 +330,7 @@ let mode='pay',ptype='sales',cat='petrol',part='',editing=null;
 function chips(el,attr,cur,cb){el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset[attr]===cur);b.onclick=()=>cb(b.dataset[attr]);});}
 $('f-part').innerHTML=PARTS.map(p=>`<button data-p="${p}">${p}</button>`).join('');
 let reason='Sick', photoData=null, photoKeep=null;
-function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('off-fields').classList.toggle('hidden',m!=='off');$('trip-fields').classList.toggle('hidden',m!=='trip');
+function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('save-send').classList.toggle('hidden',!(SHARED&&role==='driver'&&linked&&m==='pay'&&!(editing&&db.items[editing]&&db.items[editing].status&&db.items[editing].status!=='draft')));$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('off-fields').classList.toggle('hidden',m!=='off');$('trip-fields').classList.toggle('hidden',m!=='trip');
   if(m==='trip') $('t-names').innerHTML=[...new Set(Object.values(db.items).filter(x=>x.kind==='trip').map(x=>x.name))].map(n=>`<option value="${esc(n)}">`).join('');$('amt-wrap').classList.toggle('hidden',m==='off');$('how-wrap').classList.toggle('hidden',m==='earn'||m==='off'||m==='trip');
   $('photo-wrap').classList.toggle('hidden',!(SHARED&&role==='driver'&&(m==='pay'||m==='exp')));
   $('off-hint').textContent=SHARED&&linked?"The owner has to approve it. Once approved, this day won't count against the daily target.":"This day won't count against the daily target.";
@@ -375,7 +376,9 @@ function edit(id){
   $('f-note').value=x.note||'';$('f-odo').value=x.odo||'';$('f-litres').value=x.litres||'';$('f-paidby').value=x.paidby||'driver';$('f-ask').checked=!!x.ask;
   $('save').textContent='Update';$('del').classList.remove('hidden');$('cancel').classList.remove('hidden');go('add');
 }
-$('save').onclick=async()=>{
+$('save').onclick=()=>saveEntry(false);
+$('save-send').onclick=()=>saveEntry(true);
+async function saveEntry(send){
   const amount=mode==='off'?0:num($('f-amt').value); if(mode!=='off'&&amount<=0){toast('Enter the amount');$('f-amt').focus();return;}
   const note=$('f-note').value.trim();
   if(needsNote()&&!note){toast('Please add details');$('f-note').focus();return;}
@@ -391,14 +394,15 @@ $('save').onclick=async()=>{
     if(cat==='servicing'&&part)x.part=part;if(!$('ask-wrap').classList.contains('hidden')&&$('f-ask').checked)x.ask=true;if(cat==='petrol'&&num($('f-litres').value))x.litres=num($('f-litres').value);
     if(cat==='servicing'&&x.odo&&/oil|service/i.test((part||'')+' '+note)){db.settings.lastsvc=x.odo;putSettings();}}
   const id=editing||(Date.now().toString(36)+Math.random().toString(36).slice(2,5));
-  $('save').disabled=true;
+  $('save').disabled=true;$('save-send').disabled=true;
   try{
     if(SHARED&&photoData&&(mode==='pay'||mode==='exp')){ const ph=await api('photo',{data:photoData}); x.photo=ph.id; x.photo_url=ph.url; }
     else if(photoKeep){ x.photo=photoKeep.id; x.photo_url=photoKeep.url; }
-    await put(id,x);
-  }catch(e){ toast(e.message); $('save').disabled=false; return; }
-  $('save').disabled=false;haptic();toast(mode==='off'?(SHARED&&linked?'Day off sent to the owner for approval':'Day off saved'):(editing?'Updated ':'Saved ')+money(amount));resetForm();renderToday();
-};
+    await put(id,x,send&&mode==='pay');
+  }catch(e){ toast(e.message); $('save').disabled=false;$('save-send').disabled=false; return; }
+  $('save').disabled=false;$('save-send').disabled=false;haptic();
+  toast(mode==='off'?(SHARED&&linked?'Day off sent to the owner for approval':'Day off saved'):mode==='pay'&&SHARED?(send?'Sent '+money(amount)+' to the owner':'Saved. Not sent to the owner yet'):(editing?'Updated ':'Saved ')+money(amount));resetForm();renderToday();
+}
 $('del').onclick=()=>{const id=editing;ask(db.items[id].kind==='off'?'Delete this day off?':'Delete this '+money(db.items[id].amount)+' entry?',async ok=>{if(!ok)return;try{await put(id,null);}catch(e){toast(e.message);return;}toast('Deleted');resetForm();renderToday();});};
 $('cancel').onclick=resetForm;
 
@@ -423,6 +427,7 @@ function statusHTML(id,x){
   }
   if(!SHARED||x.kind!=='pay') return '';
   const st=x.status||'pending';
+  if(st==='draft') return role==='driver'?`<span class="pill wait">Not sent to owner yet</span> <button class="ghost send-one" data-id="${id}" style="padding:4px 10px;min-height:0;font-size:13px;margin-top:6px">Send to owner</button>`:'';
   if(role==='observer'){
     if(st==='ok') return '<span class="pill ok">✓ Owner confirmed</span>';
     const pill=st==='no'?'<span class="pill bad">✗ Owner says not received</span>':'<span class="pill wait">Waiting for owner to confirm</span>';
@@ -435,7 +440,12 @@ function statusHTML(id,x){
   if(st==='no') return '<span class="pill bad">✗ Owner says not received</span>';
   return linked?'<span class="pill wait">Waiting for owner to confirm</span>':'';
 }
+async function sendPays(ids){
+  if(!linked){ toast('Invite the owner first, then you can send payments'); return; }
+  try{ const r=await api('send',{ids}); ids.forEach(i=>{ if(db.items[i]&&db.items[i].status==='draft') db.items[i].status='pending'; }); haptic(); toast(r.sent?'Sent '+r.sent+' payment'+(r.sent>1?'s':'')+' to the owner':'Nothing to send'); renderToday(); if(!$('v-list').classList.contains('hidden')) renderList(); }catch(e){ toast(e.message); }
+}
 function bind(el){
+  el.querySelectorAll('.send-one').forEach(b=>b.onclick=ev=>{ev.stopPropagation();b.disabled=true;sendPays([b.dataset.id]);});
   el.querySelectorAll('.nudge').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();b.disabled=true;
     try{ await api('nudge',{id:b.dataset.id}); haptic(); toast('Message sent'); }catch(e){ toast(e.message); b.disabled=false; }});
   el.querySelectorAll('.ph').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openPhoto(API.replace(/\/$/,'')+b.dataset.src);});
@@ -461,14 +471,14 @@ function renderQuick(){
   const first=Object.values(db.items).map(x=>x.date).sort()[0]||today(), from=iso(f)<first?first:iso(f);
   const wk=all().filter(([,x])=>x.date>=iso(f)&&x.date<=iso(e));
   const sent=sum(wk,x=>x.kind==='pay'&&x.type==='sales'), target=from>iso(e)?0:daily*workDays(from,iso(e));
-  const todaySent=sum(all().filter(([,x])=>x.date===today()),x=>x.kind==='pay'&&x.type==='sales');
+  const todaySent=all().filter(([,x])=>x.date===today()&&x.kind==='pay'&&x.type==='sales').reduce((t,[,x])=>t+x.amount,0); // includes unsent ones, so the button doesn't double up
   const due=daily&&isWorkDay(t)&&todaySent<daily?daily-todaySent:0;
   box.innerHTML=(due?`<button class="quick" id="quick-pay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
       <span>Pay owner ${money(due)} now<small>Logs today's daily sales by MoMo in one tap</small></span></button>`:'')+
     (target?`<div class="card">${ring(sent/target,'This week: '+money(sent)+' of '+money(target),sent>=target?'Weekly target made ✓':money(target-sent)+' to go')}</div>`:'');
   if($('quick-pay')) $('quick-pay').onclick=()=>ask(`Log ${money(due)} daily sales to the owner for today, by MoMo?`,async ok=>{ if(!ok)return;
     const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-    try{ await put(id,{kind:'pay',type:'sales',amount:due,date:today(),time:now(),how:'MoMo',note:''}); haptic(); toast('Saved '+money(due)+'. Tap it below to add the MoMo reference'); renderToday(); }catch(err){ toast(err.message); } });
+    try{ await put(id,{kind:'pay',type:'sales',amount:due,date:today(),time:now(),how:'MoMo',note:''},SHARED&&linked); haptic(); toast((SHARED&&linked?'Sent ':'Saved ')+money(due)+(SHARED&&linked?' to the owner':'')); renderToday(); }catch(err){ toast(err.message); } });
 }
 function renderTrips(){
   const box=$('trips-box');
@@ -518,8 +528,18 @@ function settleTrip(id){
     const y=Object.assign({},x,{paid:true,received:a,paid_date:today(),paid_how:v.querySelector('#st-m').value}); delete y.status; delete y.status_at; delete y.photo_url;
     try{ await put(id,y); v.remove(); haptic(); toast(a>x.amount?'Paid, with '+money(a-x.amount)+' extra':a<x.amount?'Paid, '+money(x.amount-a)+' short':'Marked as paid'); renderToday(); }catch(e){toast(e.message);} };
 }
+function renderDrafts(){
+  let box=$('drafts-box'); if(!box){ box=document.createElement('div'); box.id='drafts-box'; $('quick-box').before(box); }
+  const d=SHARED&&role==='driver'?all().filter(([,x])=>x.kind==='pay'&&x.status==='draft'):[];
+  if(!d.length){ box.innerHTML=''; return; }
+  const tot=d.reduce((t,[,x])=>t+x.amount,0);
+  box.innerHTML=`<div class="card alert"><b>${d.length} payment${d.length>1?'s':''} not sent to the owner yet · ${money(tot)}</b>
+    <div class="muted" style="font-size:13px;margin:4px 0 8px">The owner only sees payments after you send them. Check them below, then send.</div>
+    <button class="primary" id="send-all" style="margin-top:0">${linked?'Send '+(d.length>1?'all '+d.length:'it')+' to owner':'Invite the owner to send these'}</button></div>`;
+  $('send-all').onclick=()=> linked?sendPays(d.map(([id])=>id)):go('set');
+}
 function renderToday(){
-  renderQuick(); renderTrips();
+  renderDrafts(); renderQuick(); renderTrips();
   const t=today(),list=all().filter(([,x])=>x.date===t);
   const sales=sum(list,x=>x.kind==='pay'&&x.type==='sales'),extra=sum(list,x=>x.kind==='pay'&&x.type==='extra'),exp=sum(list,x=>x.kind==='exp'),earn=sum(list,x=>x.kind==='earn'),expD=sum(list,x=>x.kind==='exp'&&x.paidby!=='owner');
   const daily=num(db.settings.daily),left=daily-sales;
@@ -536,7 +556,7 @@ function renderToday(){
   const due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
   $('service-alert').innerHTML=due&&lastOdo&&lastOdo>=due-500?`<div class="card alert"><b>${lastOdo>=due?'Service overdue':'Service due soon'}</b><div class="muted" style="font-size:13px">Last reading ${lastOdo.toLocaleString()} km · service due at ${due.toLocaleString()} km</div></div>`:'';
 }
-const counts=x=>!((x.kind==='exp'||x.kind==='off')&&x.ask&&x.status!=='ok'); // waiting for approval: not counted yet
+const counts=x=>!(((x.kind==='exp'||x.kind==='off')&&x.ask&&x.status!=='ok')||(x.kind==='pay'&&x.status==='draft')); // waiting for approval, or not sent to the owner yet: not counted
 const offDates=()=>new Set(Object.values(db.items).filter(x=>x.kind==='off'&&counts(x)).map(x=>x.date));
 const sum=(list,f)=>list.filter(([,x])=>f(x)&&counts(x)).reduce((s,[,x])=>s+x.amount,0);
 
