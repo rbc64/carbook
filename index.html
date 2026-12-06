@@ -10,25 +10,25 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1115;--card:#181b21;--text:#eef0f3;--muted:#9aa1ab;--line:#2a2f37;--bad:#f87171;--good:#4ade80}}
 :root[data-theme="dark"]{--bg:#0f1115;--card:#181b21;--text:#eef0f3;--muted:#9aa1ab;--line:#2a2f37;--bad:#f87171;--good:#4ade80}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:84px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding-bottom:84px}
 header{padding:16px 16px 4px}h1{font-size:20px;margin:0}.sub{color:var(--muted);font-size:13px}
 main{padding:0 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
 .card h3{margin:0 0 6px;font-size:15px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0}.row+.row{border-top:1px solid var(--line)}
 .big{font-size:28px;font-weight:700}.muted{color:var(--muted)}
-label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
-input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;min-height:50px}
 textarea{min-height:70px;resize:vertical}
 input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
 .amt{font-size:26px;font-weight:700;text-align:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer}
+button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48px;cursor:pointer}
 .primary{background:var(--accent);color:var(--ink);width:100%;font-weight:600;margin-top:16px}
 .ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 .danger{background:transparent;border:1px solid var(--bad);color:var(--bad);width:100%;margin-top:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:9px 12px;font-size:14px}
+.chips button{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:11px 14px;font-size:15px;min-height:44px}
 .chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .big-toggle{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:12px}
 .big-toggle button{background:transparent;color:var(--muted);font-weight:600;padding:10px}
@@ -40,14 +40,23 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 .tag.sales{background:var(--sales)}.tag.extra{background:var(--extra)}.tag.exp{background:var(--exp)}.tag.earn{background:var(--good)}
 .item{cursor:pointer}.item .muted{font-size:13px}
 .bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}.bar>div{height:100%;background:var(--sales)}
+.pill{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.pill.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.wait{background:color-mix(in srgb,#d97706 18%,transparent);color:#b45309}
+.pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+:root[data-theme="dark"] .pill.wait{color:#fbbf24}
+.quick{display:flex;align-items:center;gap:14px;background:var(--accent);color:#fff;width:100%;text-align:left;padding:16px;border-radius:16px;margin-top:12px;font-weight:700;font-size:18px}
+.quick small{display:block;font-weight:400;font-size:13px;opacity:.9}
+.quick svg{flex:none;width:36px;height:36px}
+.ringwrap{display:flex;align-items:center;gap:16px}
 .status{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:13px}
 .status.ok{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
 .status.no{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
 .alert{border-color:var(--exp);background:color-mix(in srgb,var(--exp) 10%,var(--card))}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-.tabs button{flex:1;background:transparent;color:var(--muted);padding:8px 2px;font-size:12px}
+.tabs button{flex:1;background:transparent;color:var(--muted);padding:8px 2px;font-size:13px;min-height:56px}
 .tabs button.on{color:var(--accent);font-weight:700}
-.tabs svg{display:block;margin:0 auto 2px;width:22px;height:22px}
+.tabs svg{display:block;margin:0 auto 2px;width:26px;height:26px}
 .hidden{display:none}.empty{text-align:center;color:var(--muted);padding:18px 8px}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.toast.show{opacity:1}
 .neg{color:var(--bad)}.pos{color:var(--good)}
@@ -78,6 +87,7 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 
 <!-- ADD -->
 <section id="v-add">
+  <div id="quick-box"></div>
   <div class="big-toggle" id="mode">
     <button data-m="pay" class="on">Pay owner</button>
     <button data-m="exp">Car expense</button>
@@ -204,7 +214,8 @@ async function api(path,body){
   if(!r.ok||j.error) throw new Error(j.error||'Something went wrong');
   return j;
 }
-if(tg){try{tg.ready();tg.expand();document.documentElement.dataset.theme=tg.colorScheme==='dark'?'dark':'light';}catch(e){}}
+function syncTheme(){ try{ document.documentElement.dataset.theme=tg.colorScheme==='dark'?'dark':'light'; tg.setHeaderColor&&tg.setHeaderColor(getComputedStyle(document.body).backgroundColor); }catch(e){} }
+if(tg){try{tg.ready();tg.expand();syncTheme();tg.onEvent&&tg.onEvent('themeChanged',syncTheme);}catch(e){}}
 const $=id=>document.getElementById(id);
 const num=v=>{const n=parseFloat(String(v||'').replace(/,/g,''));return isFinite(n)?n:0;};
 const money=n=>(n<0?'−':'')+'GH¢'+(Math.round(Math.abs(n)*100)/100).toLocaleString('en-GH',{maximumFractionDigits:2});
@@ -333,18 +344,18 @@ function statusHTML(id,x){
     if(role==='owner'&&st==='pending') return `<div style="display:flex;gap:6px;margin-top:6px">
       <button class="ghost st" data-id="${id}" data-s="ok" style="padding:6px 10px;font-size:13px;border-color:var(--good);color:var(--good)">✅ Approve</button>
       <button class="ghost st" data-id="${id}" data-s="no" style="padding:6px 10px;font-size:13px">❌ Decline</button></div>`;
-    if(st==='ok') return '<div class="pos" style="font-size:12px;font-weight:600">✅ Approved by owner</div>';
-    if(st==='no') return '<div class="neg" style="font-size:12px;font-weight:600">❌ Declined by owner (not counted)</div>';
-    return '<div class="muted" style="font-size:12px">⏳ Waiting for owner to approve (not counted yet)</div>';
+    if(st==='ok') return '<span class="pill ok">✓ Approved by owner</span>';
+    if(st==='no') return '<span class="pill bad">✗ Declined by owner · not counted</span>';
+    return '<span class="pill wait">Waiting for owner to approve · not counted yet</span>';
   }
   if(!SHARED||x.kind!=='pay') return '';
   const st=x.status||'pending';
   if(role==='owner'&&st!=='ok') return `<div style="display:flex;gap:6px;margin-top:6px">
       <button class="ghost st" data-id="${id}" data-s="ok" style="padding:6px 10px;font-size:13px;border-color:var(--good);color:var(--good)">✅ Received</button>
       ${st==='no'?'<span class="neg" style="font-size:13px;align-self:center">You said not received</span>':`<button class="ghost st" data-id="${id}" data-s="no" style="padding:6px 10px;font-size:13px">⚠️ Not received</button>`}</div>`;
-  if(st==='ok') return '<div class="pos" style="font-size:12px;font-weight:600">✅ Owner confirmed</div>';
-  if(st==='no') return '<div class="neg" style="font-size:12px;font-weight:600">⚠️ Owner says not received</div>';
-  return linked?'<div class="muted" style="font-size:12px">⏳ Waiting for owner to confirm</div>':'';
+  if(st==='ok') return '<span class="pill ok">✓ Owner confirmed</span>';
+  if(st==='no') return '<span class="pill bad">✗ Owner says not received</span>';
+  return linked?'<span class="pill wait">Waiting for owner to confirm</span>':'';
 }
 function bind(el){
   el.querySelectorAll('.st').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();b.disabled=true;
@@ -354,7 +365,32 @@ function bind(el){
   el.querySelectorAll('.item').forEach(r=>r.onclick=()=>edit(r.dataset.id));
 }
 
+function ring(pct,label,sub){
+  const r=34,c=2*Math.PI*r,p=Math.max(0,Math.min(1,pct));
+  return `<div class="ringwrap"><svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
+    <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>
+    <circle cx="42" cy="42" r="${r}" fill="none" stroke="${p>=1?'var(--good)':'var(--sales)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p)}" transform="rotate(-90 42 42)"/>
+    <text x="42" y="47" text-anchor="middle" font-size="17" font-weight="700" fill="var(--text)">${Math.round(p*100)}%</text></svg>
+    <div><div style="font-weight:700">${label}</div><div class="muted" style="font-size:14px">${sub}</div></div></div>`;
+}
+function renderQuick(){
+  const box=$('quick-box'), daily=num(db.settings.daily);
+  if(SHARED&&role==='owner'){box.innerHTML='';return;}
+  const t=D(today()),f=new Date(t);f.setDate(t.getDate()-((t.getDay()+6)%7));const e=new Date(f);e.setDate(f.getDate()+6);
+  const first=Object.values(db.items).map(x=>x.date).sort()[0]||today(), from=iso(f)<first?first:iso(f);
+  const wk=all().filter(([,x])=>x.date>=iso(f)&&x.date<=iso(e));
+  const sent=sum(wk,x=>x.kind==='pay'&&x.type==='sales'), target=from>iso(e)?0:daily*workDays(from,iso(e));
+  const todaySent=sum(all().filter(([,x])=>x.date===today()),x=>x.kind==='pay'&&x.type==='sales');
+  const due=daily&&isWorkDay(t)&&todaySent<daily?daily-todaySent:0;
+  box.innerHTML=(due?`<button class="quick" id="quick-pay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+      <span>Pay owner ${money(due)} now<small>Logs today's daily sales by MoMo in one tap</small></span></button>`:'')+
+    (target?`<div class="card">${ring(sent/target,'This week: '+money(sent)+' of '+money(target),sent>=target?'Weekly target made ✓':money(target-sent)+' to go')}</div>`:'');
+  if($('quick-pay')) $('quick-pay').onclick=()=>ask(`Log ${money(due)} daily sales to the owner for today, by MoMo?`,async ok=>{ if(!ok)return;
+    const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    try{ await put(id,{kind:'pay',type:'sales',amount:due,date:today(),time:now(),how:'MoMo',note:''}); haptic(); toast('Saved '+money(due)+'. Tap it below to add the MoMo reference'); renderToday(); }catch(err){ toast(err.message); } });
+}
 function renderToday(){
+  renderQuick();
   const t=today(),list=all().filter(([,x])=>x.date===t);
   const sales=sum(list,x=>x.kind==='pay'&&x.type==='sales'),extra=sum(list,x=>x.kind==='pay'&&x.type==='extra'),exp=sum(list,x=>x.kind==='exp'),earn=sum(list,x=>x.kind==='earn'),expD=sum(list,x=>x.kind==='exp'&&x.paidby!=='owner');
   const daily=num(db.settings.daily),left=daily-sales;
