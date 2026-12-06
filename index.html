@@ -252,7 +252,7 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
 const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
 /* Address of the CarBook server on Cloudflare. Leave empty to keep records only on the phone. */
 const API='https://carbook.tenplusdigitalone.workers.dev';
-const APP_VERSION='2026-12-06.3'; // bump on every release so phones can tell an update is out
+const APP_VERSION='2026-12-06.4'; // bump on every release so phones can tell an update is out
 function hardRefresh(){ // load the newest app and entries without closing Telegram; keep Telegram's sign-in data in the #hash
   try{ sessionStorage.setItem('cb_view', document.querySelector('.tabs button.on')?.dataset.v||''); }catch(e){}
   location.replace(location.pathname+'?r='+Date.now()+location.hash);
@@ -466,7 +466,7 @@ function bind(el){
   el.querySelectorAll('.st').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();b.disabled=true;
     try{ await api('status',{id:b.dataset.id,status:b.dataset.s}); db.items[b.dataset.id].status=b.dataset.s; haptic(); toast((()=>{const k=(db.items[b.dataset.id]||{}).kind;return k==='pay'?(b.dataset.s==='ok'?'Marked as received':'The driver has been told'):(b.dataset.s==='ok'?'Approved':'Declined. The driver has been told');})()); renderList(); }
     catch(e){ toast(e.message); b.disabled=false; }});
-  if(role==='owner') return;
+  if(SHARED&&role!=='driver') return; // only the driver edits entries
   el.querySelectorAll('.item').forEach(r=>r.onclick=()=>edit(r.dataset.id));
 }
 
@@ -480,7 +480,7 @@ function ring(pct,label,sub){
 }
 function renderQuick(){
   const box=$('quick-box'), daily=num(db.settings.daily);
-  if(SHARED&&role==='owner'){box.innerHTML='';return;}
+  if(SHARED&&role!=='driver'){box.innerHTML='';return;}
   const t=D(today()),f=new Date(t);f.setDate(t.getDate()-((t.getDay()+6)%7));const e=new Date(f);e.setDate(f.getDate()+6);
   const first=Object.values(db.items).map(x=>x.date).sort()[0]||today(), from=iso(f)<first?first:iso(f);
   const wk=all().filter(([,x])=>x.date>=iso(f)&&x.date<=iso(e));
@@ -695,7 +695,7 @@ function renderList(){
     <div class="row"><span>Total expenses</span><b>${money(R.expDriver+R.expOwner)}</b></div>
     ${R.expOwner?`<div class="row"><span class="muted">Paid by driver / by ${esc(owner())}</span><span class="muted">${money(R.expDriver)} / ${money(R.expOwner)}</span></div>`:''}`;
   const kept=R.earn-R.sales-R.extra-R.expDriver;
-  $('net-box').classList.toggle('hidden',SHARED&&role==='owner');
+  $('net-box').classList.toggle('hidden',SHARED&&role!=='driver');
   $('net-box').innerHTML=`<h3>What you keep</h3>
     <div class="row"><span>Bolt earnings</span><b>${money(R.earn-R.tripsIn)}</b></div>
     ${R.tripsIn?`<div class="row"><span>Unpaid trips collected</span><b>${money(R.tripsIn)}</b></div>`:''}
@@ -704,7 +704,7 @@ function renderList(){
     <div class="row"><span><b>You keep</b></span><span class="big ${kept<0?'neg':'pos'}">${money(kept)}</span></div>
     ${R.owedOut?`<div class="row"><span class="muted">Still owed to you for trips</span><b>${money(R.owedOut)}</b></div>`:''}
     ${R.earn?'':'<div class="muted" style="font-size:13px">Log Bolt earnings each day to see this.</div>'}`;
-  $('filter').innerHTML=[['all','All'],['pay','Payments'],['exp','Expenses'],['earn','Earnings']].filter(([k])=>!(k==='earn'&&SHARED&&role==='owner')).map(([k,t])=>`<button data-k="${k}" class="${k===filter?'on':''}">${t}</button>`).join('');
+  $('filter').innerHTML=[['all','All'],['pay','Payments'],['exp','Expenses'],['earn','Earnings']].filter(([k])=>!(k==='earn'&&SHARED&&role!=='driver')).map(([k,t])=>`<button data-k="${k}" class="${k===filter?'on':''}">${t}</button>`).join('');
   $('filter').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.k;renderList();});
   const shown=R.list.filter(([,x])=>filter==='all'||x.kind===filter||(filter==='earn'&&x.kind==='trip'));
   $('list').innerHTML=shown.length?`<div class="card">${shown.map(([id,x])=>rowHTML(id,x)).join('')}</div>`:'<div class="empty">No entries in this period.</div>';
