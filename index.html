@@ -708,7 +708,9 @@ function confirmSteps(title,steps){ // a separate screen for each step; any Canc
     show(); document.body.appendChild(v);
   });
 }
-async function share(link,text){ try{ tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text)); }catch(e){ navigator.clipboard&&navigator.clipboard.writeText(link); toast('Link copied'); } }
+async function share(link,text){ // sentence first, link on its own line underneath
+  const msg=text.trim()+'\n\n'+link;
+  try{ tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(msg)); }catch(e){ try{ await navigator.clipboard.writeText(msg); toast('Message copied'); }catch(_){ toast(link); } } }
 function showLink(box,link,who){ // the invite link on screen, in case the shared message isn't clickable
   let el=$('inv-show'); if(!el){ el=document.createElement('div'); el.id='inv-show'; box.appendChild(el); }
   el.innerHTML=`<div class="muted" style="font-size:13px;margin-top:10px">If the link in the message can't be tapped, the ${who} can open CarBook, choose "Did someone send you an invite link?" and paste this:</div>
@@ -742,8 +744,8 @@ function renderLink(){
   if(role==='owner') h+=`<button class="ghost" id="add-car" style="width:100%;margin-top:8px">+ Add another car</button>`;
   box.innerHTML=h;
   box.querySelectorAll('.ob-r').forEach(x=>x.onclick=async()=>{ try{ useServer(await api('observer_respond',{user:x.dataset.u,agree:x.dataset.a==='1'})); renderLink(); toast(x.dataset.a==='1'?'Observer allowed':'Observer declined'); }catch(e){toast(e.message);} });
-  if($('invite')) $('invite').onclick=async()=>{ try{ const r=await api('invite'); showLink(box,r.link,other); share(r.link,`Join my CarBook as the ${other}, so we both see every payment: ${r.link}`); }catch(e){toast(e.message);} };
-  $('inv-obs').onclick=async()=>{ try{ const r=await api('invite_observer'); share(r.link,'Join my CarBook as an observer. You can see the records and help if there is a disagreement:'); }catch(e){toast(e.message);} };
+  if($('invite')) $('invite').onclick=async()=>{ try{ const r=await api('invite'); showLink(box,r.link,other); share(r.link,`Join my CarBook as the ${other}, so we both see every payment. Tap the link below:`); }catch(e){toast(e.message);} };
+  $('inv-obs').onclick=async()=>{ try{ const r=await api('invite_observer'); share(r.link,'Join my CarBook as an observer. You can see the records and help if there is a disagreement. Tap the link below:'); }catch(e){toast(e.message);} };
   if($('rm-obs')) $('rm-obs').onclick=()=>ask('Remove the observer from this CarBook? They will be told.',async ok=>{ if(!ok)return; try{ useServer(await api('remove_observers')); renderLink(); toast('Observer removed'); }catch(e){toast(e.message);} });
   if($('unlink')) $('unlink').onclick=async()=>{
     const ok=await confirmSteps('Remove the '+other,[
