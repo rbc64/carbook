@@ -1,0 +1,16 @@
+name = "carbook"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+
+[vars]
+BOT_USERNAME = "CarBookGHBot"
+APP_URL = "https://rbc64.github.io/carbook/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "carbook"
+database_id = "PASTE_DATABASE_ID_HERE"
+
+# Daily reminder at 8pm Ghana time (UTC)
+[triggers]
+crons = ["0 20 * * *"]
