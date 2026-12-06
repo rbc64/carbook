@@ -185,7 +185,7 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 <script>
 const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
 /* Address of the CarBook server on Cloudflare. Leave empty to keep records only on the phone. */
-const API='';
+const API='https://carbook.tenplusdigitalone.workers.dev';
 const SHARED=inTG&&!!API;
 let role='driver', linked=false;
 async function api(path,body){
