@@ -30,7 +30,10 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:11px 14px;font-size:15px;min-height:44px}
 .chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.big-toggle{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:12px}
+.tag.off{background:#64748b}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.viewer img{max-width:100%;max-height:100%;border-radius:8px}
+.big-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:12px}
 .big-toggle button{background:transparent;color:var(--muted);font-weight:600;padding:10px}
 .big-toggle button.on{background:var(--accent);color:#fff}
 .seg{display:flex;gap:6px;margin:12px 0 0}
@@ -79,7 +82,7 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
     <div class="muted" style="font-size:13px;margin-top:10px">You'll then get an invite link to send to the other person.</div>
   </div>
   <div class="card">
-    <label for="w-code" style="margin-top:0">Did the other person send you an invite link?</label>
+    <label for="w-code" style="margin-top:0">Did someone send you an invite link (as owner, driver or observer)?</label>
     <input id="w-code" placeholder="Paste the link here">
     <button class="ghost" id="w-join" style="width:100%;margin-top:8px">Join their CarBook</button>
   </div>
@@ -92,11 +95,24 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
     <button data-m="pay" class="on">Pay owner</button>
     <button data-m="exp">Car expense</button>
     <button data-m="earn">Bolt earnings</button>
+    <button data-m="off">Day off</button>
   </div>
 
   <div class="card">
-    <label for="f-amt">Amount (GH¢)</label>
-    <input id="f-amt" class="amt" inputmode="decimal" placeholder="0">
+    <div id="amt-wrap"><label for="f-amt">Amount (GH¢)</label>
+    <input id="f-amt" class="amt" inputmode="decimal" placeholder="0"></div>
+
+    <div id="off-fields" class="hidden">
+      <label>Why is the car not working this day?</label>
+      <div class="chips" id="f-reason">
+        <button data-r="Sick" class="on">Sick</button>
+        <button data-r="Car in garage">Car in garage</button>
+        <button data-r="Holiday">Holiday</button>
+        <button data-r="Family matter">Family matter</button>
+        <button data-r="Other">Other</button>
+      </div>
+      <div class="muted" id="off-hint" style="font-size:13px;margin-top:8px"></div>
+    </div>
 
     <div id="pay-fields">
       <label>What is it for?</label>
@@ -138,6 +154,15 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
         <select id="f-how"><option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option></select></div>
       <div><label for="f-ref">Reference (optional)</label><input id="f-ref" placeholder="MoMo ID / receipt no."></div>
     </div>
+    <div id="photo-wrap" class="hidden">
+      <label>Receipt photo (optional)</label>
+      <div style="display:flex;gap:10px;align-items:center">
+        <label for="f-photo" class="ghost" style="margin:0;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--text);font-size:15px;cursor:pointer">📷 Add photo</label>
+        <input type="file" id="f-photo" accept="image/*" class="hidden">
+        <img id="photo-prev" class="hidden" alt="Receipt preview" style="height:56px;border-radius:8px">
+        <button class="ghost hidden" id="photo-clear" style="min-height:40px;padding:8px 12px">Remove</button>
+      </div>
+    </div>
     <label for="f-note" id="note-label">Note (optional)</label>
     <textarea id="f-note" placeholder=""></textarea>
 
@@ -170,24 +195,31 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
 <!-- SETTINGS -->
 <section id="v-set" class="hidden">
   <div class="card hidden" id="link-box"></div>
-  <div class="card">
+  <div class="card ed">
     <h3>Car</h3>
     <label for="s-car">Car</label><input id="s-car" placeholder="Mitsubishi Mirage, GR 0000-00">
   </div>
-  <div class="card">
+  <div class="card ed">
     <h3>Targets</h3>
     <label for="s-daily">Daily sales to owner (GH¢)</label><input id="s-daily" inputmode="decimal" placeholder="200">
     <label for="s-days">Working days per week</label>
     <select id="s-days"><option value="7">7 days</option><option value="6">6 days (Sunday off)</option><option value="5">5 days</option></select>
     <div class="muted" style="font-size:13px;margin-top:8px" id="target-preview"></div>
   </div>
-  <div class="card">
+  <div class="card ed">
+    <h3>Documents</h3>
+    <div class="muted" style="font-size:13px">Both of you get a Telegram reminder 30, 14, 7, 3 and 1 day before each one expires.</div>
+    <label for="d-insurance">Insurance expires</label><input type="date" id="d-insurance">
+    <label for="d-roadworthy">Roadworthy expires</label><input type="date" id="d-roadworthy">
+    <label for="d-licence">Driver's licence expires</label><input type="date" id="d-licence">
+  </div>
+  <div class="card ed">
     <h3>Service reminder</h3>
     <label for="s-svc">Service every (km)</label><input id="s-svc" inputmode="numeric" placeholder="5000">
     <label for="s-lastsvc">Odometer at last service (km)</label><input id="s-lastsvc" inputmode="numeric" placeholder="e.g. 80000">
   </div>
-  <button class="primary" id="save-set">Save settings</button>
-  <div class="card" id="reset-box"></div>
+  <button class="primary ed" id="save-set">Save settings</button>
+  <div class="card ed" id="reset-box"></div>
   <div class="card">
     <div class="row"><span>Download everything (CSV for Excel)</span><button class="ghost" id="csv">Export</button></div>
     <div class="row"><span class="muted" id="store-info"></span></div>
@@ -207,7 +239,7 @@ const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
 /* Address of the CarBook server on Cloudflare. Leave empty to keep records only on the phone. */
 const API='https://carbook.tenplusdigitalone.workers.dev';
 const SHARED=inTG&&!!API;
-let role='driver', linked=false, resetReq=null, curBook='', books=[];
+let role='driver', linked=false, resetReq=null, curBook='', books=[], bookInfo=null;
 async function api(path,body){
   const r=await fetch(API.replace(/\/$/,'')+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':tg.initData,'X-Book':curBook||''},body:JSON.stringify(body||{})});
   const j=await r.json().catch(()=>({error:'Could not reach the CarBook server'}));
@@ -241,7 +273,7 @@ const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY)||'null');}catc
 const lsSet=()=>{try{localStorage.setItem(LKEY,JSON.stringify(db));}catch(e){}};
 const cs=(fn,...a)=>new Promise(r=>{try{CS[fn](...a,(e,v)=>r(e?null:v));}catch(e){r(null);}});
 function useServer(r){
-  role=r.book.role; linked=r.book.linked; resetReq=r.book.reset||null; curBook=r.book.id; books=r.books||[];
+  role=r.book.role; linked=r.book.linked; resetReq=r.book.reset||null; curBook=r.book.id; books=r.books||[]; bookInfo=r.book;
   db={settings:Object.assign({daily:200,days:7,svc:5000},r.book.settings||{}),items:r.items||{}};
 }
 async function load(){
@@ -284,22 +316,39 @@ const all=()=>Object.entries(db.items).sort((a,b)=>(b[1].date+(b[1].time||'')).l
 let mode='pay',ptype='sales',cat='petrol',part='',editing=null;
 function chips(el,attr,cur,cb){el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset[attr]===cur);b.onclick=()=>cb(b.dataset[attr]);});}
 $('f-part').innerHTML=PARTS.map(p=>`<button data-p="${p}">${p}</button>`).join('');
-function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('how-wrap').classList.toggle('hidden',m==='earn');showAsk();refreshNote();if(!editing)prefillAmt();}
+let reason='Sick', photoData=null, photoKeep=null;
+function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('off-fields').classList.toggle('hidden',m!=='off');$('amt-wrap').classList.toggle('hidden',m==='off');$('how-wrap').classList.toggle('hidden',m==='earn'||m==='off');
+  $('photo-wrap').classList.toggle('hidden',!(SHARED&&role==='driver'&&(m==='pay'||m==='exp')));
+  $('off-hint').textContent=SHARED&&linked?"The owner has to approve it. Once approved, this day won't count against the daily target.":"This day won't count against the daily target.";
+  showAsk();refreshNote();if(!editing)prefillAmt();}
+function setReason(r){reason=r;chips($('f-reason'),'r',r,setReason);refreshNote();}
+function showPhoto(src){ $('photo-prev').src=src||''; $('photo-prev').classList.toggle('hidden',!src); $('photo-clear').classList.toggle('hidden',!src); }
+async function shrink(file){
+  const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file);});
+  for(const [max,q] of [[1280,.72],[1024,.6],[800,.5]]){
+    const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',q);if(d.length<850000) return d;
+  }
+  throw new Error('That photo is too large');
+}
+$('f-photo').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ photoData=await shrink(f); photoKeep=null; showPhoto(photoData); }catch(err){ toast(err.message); } e.target.value=''; };
+$('photo-clear').onclick=()=>{ photoData=null; photoKeep=null; showPhoto(''); };
+function openPhoto(src){ const v=document.createElement('div'); v.className='viewer'; v.innerHTML=`<img src="${src}" alt="Receipt">`; v.onclick=()=>v.remove(); document.body.appendChild(v); }
 function setP(t){ptype=t;chips($('f-ptype'),'t',t,setP);refreshNote();if(!editing)prefillAmt();}
 function setCat(c){cat=c;chips($('f-cat'),'c',c,setCat);$('part-wrap').classList.toggle('hidden',c!=='servicing');$('litres-wrap').classList.toggle('hidden',c!=='petrol');showAsk();refreshNote();if(!editing)prefillAmt();}
 function setPart(p){part=part===p?'':p;chips($('f-part'),'p',part,setPart);}
 function prefillAmt(){$('f-amt').value=(mode==='pay'&&ptype==='sales')?(db.settings.daily||''):'';}
-function needsNote(){return (mode==='pay'&&ptype==='extra')||(mode==='exp'&&(cat==='servicing'||cat==='misc'));}
+function needsNote(){return (mode==='pay'&&ptype==='extra')||(mode==='exp'&&(cat==='servicing'||cat==='misc'))||(mode==='off'&&reason==='Other');}
 function refreshNote(){
   const req=needsNote();
   $('note-label').textContent=req?'Details (required)':'Note (optional)';
-  $('f-note').placeholder=mode==='earn'?'e.g. 14 trips, rainy day':mode==='pay'&&ptype==='extra'?'What did '+owner()+' ask for? e.g. advance, insurance, road worthy'
+  $('f-note').placeholder=mode==='off'?(reason==='Car in garage'?'e.g. gearbox repair at Abossey Okai':'Anything the owner should know'):mode==='earn'?'e.g. 14 trips, rainy day':mode==='pay'&&ptype==='extra'?'What did '+owner()+' ask for? e.g. advance, insurance, road worthy'
     :cat==='servicing'?'What was wrong and what was done? e.g. front left tyre burst, replaced with used tyre; mechanic: Kofi, Abossey Okai'
     :mode!=='exp'?'':cat==='misc'?'What was it for? e.g. police fine, parking, car wash':'';
 }
 function showAsk(){ $('ask-wrap').classList.toggle('hidden',!(SHARED&&linked&&role==='driver'&&mode==='exp'&&(cat==='servicing'||cat==='misc'))); }
 function resetForm(){
-  editing=null;$('f-ask').checked=false;part='';chips($('f-part'),'p','',setPart);
+  editing=null;$('f-ask').checked=false;photoData=null;photoKeep=null;showPhoto('');setReason('Sick');part='';chips($('f-part'),'p','',setPart);
   ['f-ref','f-note','f-odo','f-litres'].forEach(i=>$(i).value='');
   $('f-date').value=today();$('f-time').value=now();$('f-how').value='MoMo';$('f-paidby').value='driver';
   setMode(mode);setP('sales');setCat('petrol');prefillAmt();
@@ -307,49 +356,62 @@ function resetForm(){
 }
 function edit(id){
   const x=db.items[id];editing=id;
-  setMode(x.kind);if(x.kind==='pay')setP(x.type);else{setCat(x.cat);part=x.part||'';chips($('f-part'),'p',part,setPart);}
+  setMode(x.kind);if(x.kind==='pay')setP(x.type);else if(x.kind==='off')setReason(x.reason||'Other');else if(x.kind==='exp'){setCat(x.cat);part=x.part||'';chips($('f-part'),'p',part,setPart);}
+  photoData=null;photoKeep=x.photo?{id:x.photo,url:x.photo_url}:null;showPhoto(x.photo_url?API.replace(/\/$/,'')+x.photo_url:'');
   $('f-amt').value=x.amount;$('f-date').value=x.date;$('f-time').value=x.time||'';$('f-how').value=x.how||'MoMo';$('f-ref').value=x.ref||'';
   $('f-note').value=x.note||'';$('f-odo').value=x.odo||'';$('f-litres').value=x.litres||'';$('f-paidby').value=x.paidby||'driver';$('f-ask').checked=!!x.ask;
   $('save').textContent='Update';$('del').classList.remove('hidden');$('cancel').classList.remove('hidden');go('add');
 }
 $('save').onclick=async()=>{
-  const amount=num($('f-amt').value); if(amount<=0){toast('Enter the amount');$('f-amt').focus();return;}
+  const amount=mode==='off'?0:num($('f-amt').value); if(mode!=='off'&&amount<=0){toast('Enter the amount');$('f-amt').focus();return;}
   const note=$('f-note').value.trim();
   if(needsNote()&&!note){toast('Please add details');$('f-note').focus();return;}
   const x={kind:mode,amount,date:$('f-date').value||today(),time:$('f-time').value||'',how:$('f-how').value,ref:$('f-ref').value.trim(),note};
   if(mode==='earn'){delete x.how;delete x.ref;}
+  if(mode==='off'){delete x.how;delete x.ref;delete x.time;x.reason=reason;
+    if(Object.entries(db.items).some(([k,y])=>k!==editing&&y.kind==='off'&&y.date===x.date)){toast('That day is already logged as a day off');return;}}
   if(mode==='pay')x.type=ptype;
-  else{x.cat=cat;x.paidby=$('f-paidby').value;if(num($('f-odo').value))x.odo=num($('f-odo').value);
+  else if(mode==='exp'){x.cat=cat;x.paidby=$('f-paidby').value;if(num($('f-odo').value))x.odo=num($('f-odo').value);
     if(cat==='servicing'&&part)x.part=part;if(!$('ask-wrap').classList.contains('hidden')&&$('f-ask').checked)x.ask=true;if(cat==='petrol'&&num($('f-litres').value))x.litres=num($('f-litres').value);
     if(cat==='servicing'&&x.odo&&/oil|service/i.test((part||'')+' '+note)){db.settings.lastsvc=x.odo;putSettings();}}
   const id=editing||(Date.now().toString(36)+Math.random().toString(36).slice(2,5));
   $('save').disabled=true;
-  try{ await put(id,x); }catch(e){ toast(e.message); $('save').disabled=false; return; }
-  $('save').disabled=false;haptic();toast((editing?'Updated ':'Saved ')+money(amount));resetForm();renderToday();
+  try{
+    if(SHARED&&photoData&&(mode==='pay'||mode==='exp')){ const ph=await api('photo',{data:photoData}); x.photo=ph.id; x.photo_url=ph.url; }
+    else if(photoKeep){ x.photo=photoKeep.id; x.photo_url=photoKeep.url; }
+    await put(id,x);
+  }catch(e){ toast(e.message); $('save').disabled=false; return; }
+  $('save').disabled=false;haptic();toast(mode==='off'?(SHARED&&linked?'Day off sent to the owner for approval':'Day off saved'):(editing?'Updated ':'Saved ')+money(amount));resetForm();renderToday();
 };
-$('del').onclick=()=>{const id=editing;ask('Delete this '+money(db.items[id].amount)+' entry?',async ok=>{if(!ok)return;try{await put(id,null);}catch(e){toast(e.message);return;}toast('Deleted');resetForm();renderToday();});};
+$('del').onclick=()=>{const id=editing;ask(db.items[id].kind==='off'?'Delete this day off?':'Delete this '+money(db.items[id].amount)+' entry?',async ok=>{if(!ok)return;try{await put(id,null);}catch(e){toast(e.message);return;}toast('Deleted');resetForm();renderToday();});};
 $('cancel').onclick=resetForm;
 
-function label(x){return x.kind==='earn'?'Bolt earnings':x.kind==='pay'?(x.type==='sales'?'Daily sales':'Other request'):(CAT[x.cat]+(x.part?' · '+x.part:''));}
+function label(x){return x.kind==='off'?'Day off · '+(x.reason||''):x.kind==='earn'?'Bolt earnings':x.kind==='pay'?(x.type==='sales'?'Daily sales':'Other request'):(CAT[x.cat]+(x.part?' · '+x.part:''));}
 function rowHTML(id,x){
-  const tag=x.kind==='earn'?'earn':x.kind==='pay'?(x.type==='sales'?'sales':'extra'):'exp';
+  const tag=x.kind==='off'?'off':x.kind==='earn'?'earn':x.kind==='pay'?(x.type==='sales'?'sales':'extra'):'exp';
   return `<div class="row item" data-id="${id}"><div style="min-width:0">
     <span class="tag ${tag}">${esc(label(x))}</span>
     <div class="muted">${nice(x.date)}${x.time?' · '+x.time:''}${x.kind==='exp'&&x.paidby==='owner'?' · paid by '+esc(owner()):''}${x.how?' · '+esc(x.how):''}${x.ref?' · '+esc(x.ref):''}${x.odo?' · '+x.odo.toLocaleString()+' km':''}${x.litres?' · '+x.litres+' L':''}</div>
-    ${x.note?`<div style="font-size:13px">${esc(x.note)}</div>`:''}${statusHTML(id,x)}</div><b>${money(x.amount)}</b></div>`;
+    ${x.note?`<div style="font-size:13px">${esc(x.note)}</div>`:''}${x.photo_url?`<button class="ghost ph" data-src="${esc(x.photo_url)}" style="padding:4px 10px;min-height:0;font-size:13px;margin-top:6px">📷 Receipt</button> `:''}${statusHTML(id,x)}</div><b>${x.kind==='off'?'':money(x.amount)}</b></div>`;
 }
 function statusHTML(id,x){
-  if(SHARED&&x.kind==='exp'&&x.ask){
+  if(SHARED&&(x.kind==='exp'||x.kind==='off')&&x.ask){
+    const what=x.kind==='off'?'Day off':'Repair';
     const st=x.status||'pending';
     if(role==='owner'&&st==='pending') return `<div style="display:flex;gap:6px;margin-top:6px">
       <button class="ghost st" data-id="${id}" data-s="ok" style="padding:6px 10px;font-size:13px;border-color:var(--good);color:var(--good)">✅ Approve</button>
       <button class="ghost st" data-id="${id}" data-s="no" style="padding:6px 10px;font-size:13px">❌ Decline</button></div>`;
-    if(st==='ok') return '<span class="pill ok">✓ Approved by owner</span>';
-    if(st==='no') return '<span class="pill bad">✗ Declined by owner · not counted</span>';
-    return '<span class="pill wait">Waiting for owner to approve · not counted yet</span>';
+    if(st==='ok') return `<span class="pill ok">✓ ${what} approved by owner</span>`;
+    if(st==='no') return `<span class="pill bad">✗ ${what} declined${x.kind==='off'?' · day still counts':' · not counted'}</span>`;
+    return `<span class="pill wait">Waiting for owner to approve${x.kind==='off'?' · day still counts for now':' · not counted yet'}</span>`;
   }
   if(!SHARED||x.kind!=='pay') return '';
   const st=x.status||'pending';
+  if(role==='observer'){
+    if(st==='ok') return '<span class="pill ok">✓ Owner confirmed</span>';
+    const pill=st==='no'?'<span class="pill bad">✗ Owner says not received</span>':'<span class="pill wait">Waiting for owner to confirm</span>';
+    return `${pill} <button class="ghost nudge" data-id="${id}" style="padding:4px 10px;min-height:0;font-size:13px;margin-top:6px">👀 ${st==='no'?'Ask both to settle it':'Nudge the owner'}</button>`;
+  }
   if(role==='owner'&&st!=='ok') return `<div style="display:flex;gap:6px;margin-top:6px">
       <button class="ghost st" data-id="${id}" data-s="ok" style="padding:6px 10px;font-size:13px;border-color:var(--good);color:var(--good)">✅ Received</button>
       ${st==='no'?'<span class="neg" style="font-size:13px;align-self:center">You said not received</span>':`<button class="ghost st" data-id="${id}" data-s="no" style="padding:6px 10px;font-size:13px">⚠️ Not received</button>`}</div>`;
@@ -358,8 +420,11 @@ function statusHTML(id,x){
   return linked?'<span class="pill wait">Waiting for owner to confirm</span>':'';
 }
 function bind(el){
+  el.querySelectorAll('.nudge').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();b.disabled=true;
+    try{ await api('nudge',{id:b.dataset.id}); haptic(); toast('Message sent'); }catch(e){ toast(e.message); b.disabled=false; }});
+  el.querySelectorAll('.ph').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openPhoto(API.replace(/\/$/,'')+b.dataset.src);});
   el.querySelectorAll('.st').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();b.disabled=true;
-    try{ await api('status',{id:b.dataset.id,status:b.dataset.s}); db.items[b.dataset.id].status=b.dataset.s; haptic(); toast(b.dataset.s==='ok'?'Marked as received':'The driver has been told'); renderList(); }
+    try{ await api('status',{id:b.dataset.id,status:b.dataset.s}); db.items[b.dataset.id].status=b.dataset.s; haptic(); toast((()=>{const k=(db.items[b.dataset.id]||{}).kind;return k==='pay'?(b.dataset.s==='ok'?'Marked as received':'The driver has been told'):(b.dataset.s==='ok'?'Approved':'Declined. The driver has been told');})()); renderList(); }
     catch(e){ toast(e.message); b.disabled=false; }});
   if(role==='owner') return;
   el.querySelectorAll('.item').forEach(r=>r.onclick=()=>edit(r.dataset.id));
@@ -407,11 +472,12 @@ function renderToday(){
   const due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
   $('service-alert').innerHTML=due&&lastOdo&&lastOdo>=due-500?`<div class="card alert"><b>${lastOdo>=due?'Service overdue':'Service due soon'}</b><div class="muted" style="font-size:13px">Last reading ${lastOdo.toLocaleString()} km · service due at ${due.toLocaleString()} km</div></div>`:'';
 }
-const counts=x=>!(x.kind==='exp'&&x.ask&&x.status!=='ok'); // repairs waiting for approval aren't spent yet
+const counts=x=>!((x.kind==='exp'||x.kind==='off')&&x.ask&&x.status!=='ok'); // waiting for approval: not counted yet
+const offDates=()=>new Set(Object.values(db.items).filter(x=>x.kind==='off'&&counts(x)).map(x=>x.date));
 const sum=(list,f)=>list.filter(([,x])=>f(x)&&counts(x)).reduce((s,[,x])=>s+x.amount,0);
 
 /* ---- targets ---- */
-function isWorkDay(d){const n=num(db.settings.days)||7;if(n>=7)return true;if(n===6)return d.getDay()!==0;return d.getDay()!==0&&d.getDay()!==6;}
+function isWorkDay(d){if(offDates().has(iso(d)))return false;const n=num(db.settings.days)||7;if(n>=7)return true;if(n===6)return d.getDay()!==0;return d.getDay()!==0&&d.getDay()!==6;}
 function workDays(from,to){let n=0;const d=D(from),e=D(to);while(d<=e){if(isWorkDay(d))n++;d.setDate(d.getDate()+1);}return n;}
 
 /* ---- report ---- */
@@ -436,29 +502,35 @@ function report(){
 }
 function renderPending(){
   const box=$('pending-box');
+  if(SHARED&&role==='observer'){
+    const q=all().filter(([,x])=>x.kind==='pay'&&(x.status||'pending')!=='ok');
+    box.classList.remove('hidden');
+    box.innerHTML=q.length?`<h3>Not confirmed by the owner (${q.length})</h3>${q.map(([id,x])=>rowHTML(id,x)).join('')}`:'<h3>Every payment is confirmed ✓</h3><div class="muted" style="font-size:13px">Unconfirmed or disputed payments will show here, and you get a message about them too.</div>';
+    bind(box); return;
+  }
   if(!(SHARED&&role==='owner')){box.classList.add('hidden');return;}
-  const p=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||(x.kind==='exp'&&x.ask&&(x.status||'pending')==='pending'));
+  const p=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||((x.kind==='exp'||x.kind==='off')&&x.ask&&(x.status||'pending')==='pending'));
   box.classList.remove('hidden');
   box.innerHTML=p.length?`<h3>Needs your confirmation (${p.length})</h3>${p.map(([id,x])=>rowHTML(id,x)).join('')}`:'<h3>Nothing waiting for you ✓</h3><div class="muted" style="font-size:13px">New payments and repair requests from the driver will show here, and you also get a message in the bot.</div>';
   bind(box);
 }
 function renderOwnerDash(){
   const box=$('owner-dash');
-  if(!(SHARED&&role==='owner')){box.classList.add('hidden');return;}
+  if(!(SHARED&&role!=='driver')){box.classList.add('hidden');return;}
   const t=D(today()),m=new Date(t.getFullYear(),t.getMonth(),1,12),mf=iso(m),me=iso(new Date(t.getFullYear(),t.getMonth()+1,0,12));
   const list=all().filter(([,x])=>x.date>=mf&&x.date<=me);
   const first=Object.values(db.items).map(x=>x.date).sort()[0]||today(), from=mf<first?first:mf;
   const daily=num(db.settings.daily), soFar=from>today()?0:daily*workDays(from,today()), full=from>me?0:daily*workDays(from,me);
   const got=sum(list,x=>x.kind==='pay'&&x.type==='sales'), conf=sum(list,x=>x.kind==='pay'&&x.type==='sales'&&x.status==='ok');
-  const owed=soFar-got, pend=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||(x.kind==='exp'&&x.ask&&(x.status||'pending')==='pending')).length;
+  const owed=soFar-got, pend=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||((x.kind==='exp'||x.kind==='off')&&x.ask&&(x.status||'pending')==='pending')).length;
   box.classList.remove('hidden');
   box.innerHTML=`<div class="muted">${m.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}${db.settings.car?' · '+esc(db.settings.car):''}</div>
     <div class="big">${money(got)} <span class="muted" style="font-size:14px;font-weight:400">received</span></div>
     <div class="bar"><div style="width:${full?Math.min(100,got/full*100):0}%"></div></div>
-    <div class="row"><span>Confirmed by you</span><b>${money(conf)}</b></div>
+    <div class="row"><span>Confirmed by ${role==='owner'?'you':'the owner'}</span><b>${money(conf)}</b></div>
     <div class="row"><span>Target so far</span><b>${money(soFar)}</b></div>
     <div class="row"><span>${owed>0?'Still owed':'Status'}</span><span class="status ${owed>0?'no':'ok'}">${owed>0?money(owed)+' behind':'On track ✓'}</span></div>
-    <div class="row"><span>Waiting for you</span><b>${pend?pend+' item'+(pend>1?'s':''):'Nothing'}</b></div>`;
+    <div class="row"><span>${role==='owner'?'Waiting for you':'Waiting for the owner'}</span><b>${pend?pend+' item'+(pend>1?'s':''):'Nothing'}</b></div>`;
 }
 async function renderCars(){
   const box=$('cars-box'), mine=books.filter(b=>b.role==='owner');
@@ -478,9 +550,19 @@ function renderHealth(){
   const odo=Math.max(0,...items.map(x=>x.odo||0)), due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
   const reps=items.filter(x=>x.kind==='exp'&&x.cat==='servicing'&&counts(x)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
   const left=due&&odo?due-odo:null;
+  const fills=items.filter(x=>x.kind==='exp'&&x.cat==='petrol'&&x.odo&&x.litres).sort((a,b)=>a.odo-b.odo);
+  let fuel='<div class="row"><span>Fuel economy</span><span class="muted" style="font-size:13px;text-align:right">Log petrol with km + litres<br>at least twice to see this</span></div>';
+  if(fills.length>=2){ const km=fills[fills.length-1].odo-fills[0].odo, L=fills.slice(1).reduce((t,x)=>t+x.litres,0), c=fills.slice(1).reduce((t,x)=>t+x.amount,0);
+    if(km>0&&L>0) fuel=`<div class="row"><span>Fuel economy</span><b>${(km/L).toFixed(1)} km per litre</b></div><div class="row"><span>Petrol cost per km</span><b>${money(c/km)}</b></div>`; }
+  const D0=D(today()), docs=s.docs||{}, dn={insurance:'Insurance',roadworthy:'Roadworthy',licence:"Driver's licence"};
+  const docRows=Object.keys(dn).map(k=>{ if(!docs[k]) return `<div class="row"><span>${dn[k]}</span><span class="muted">Not set</span></div>`;
+    const dl=Math.round((D(docs[k])-D0)/86400000);
+    return `<div class="row"><span>${dn[k]}</span><b class="${dl<=14?'neg':''}">${dl<0?'Expired '+(-dl)+' days ago':dl===0?'Expires today':nice(docs[k])+' · '+dl+' days'}</b></div>`; }).join('');
   $('health-box').innerHTML=`<h3>Car health</h3>
     <div class="row"><span>Latest mileage</span><b>${odo?odo.toLocaleString()+' km':'Not logged yet'}</b></div>
     <div class="row"><span>Next service</span><b class="${left!==null&&left<=500?'neg':''}">${due?due.toLocaleString()+' km'+(left!==null?(left<=0?' · overdue':' · '+left.toLocaleString()+' km to go'):''):'Set it in Settings'}</b></div>
+    ${fuel}
+    <div class="muted" style="font-size:13px;margin-top:6px">Documents</div>${docRows}
     ${reps.length?'<div class="muted" style="font-size:13px;margin-top:6px">Recent repairs</div>'+reps.map(x=>`<div class="row"><span>${nice(x.date)} · ${esc(x.part||'Repair')}${x.note?'<div class="muted" style="font-size:12px">'+esc(x.note)+'</div>':''}</span><b>${money(x.amount)}</b></div>`).join(''):'<div class="muted" style="font-size:13px">No repairs logged yet.</div>'}`;
 }
 $('statement').onclick=async()=>{
@@ -543,26 +625,72 @@ $('share').onclick=()=>{
 /* ---- settings ---- */
 function previewTarget(){const d=num($('s-daily').value),n=num($('s-days').value)||7;$('target-preview').textContent=d?`Weekly target ${money(d*n)} · monthly target about ${money(Math.round(d*n*30.4/7))}`:'';}
 ['s-daily','s-days'].forEach(i=>$(i).addEventListener('input',previewTarget));
+function confirmSteps(title,steps){ // a separate screen for each step; any Cancel stops everything
+  return new Promise(done=>{
+    const v=document.createElement('div'); v.className='viewer'; v.style.alignItems='flex-end';
+    let i=0;
+    const show=()=>{ const [txt,btn]=steps[i];
+      v.innerHTML=`<div class="card" style="width:100%;max-width:460px;margin:0">
+        <div class="muted" style="font-size:13px">${esc(title)} · step ${i+1} of ${steps.length}</div>
+        <div style="font-size:17px;margin:10px 0 16px">${txt}</div>
+        <div class="grid2"><button class="ghost" id="cs-no">Cancel</button><button class="${i===steps.length-1?'danger':'primary'}" id="cs-yes" style="margin-top:0">${btn}</button></div></div>`;
+      v.querySelector('#cs-no').onclick=()=>{v.remove();done(false);};
+      v.querySelector('#cs-yes').onclick=()=>{ i++; if(i>=steps.length){v.remove();done(true);} else show(); };
+    };
+    show(); document.body.appendChild(v);
+  });
+}
+async function share(link,text){ try{ tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text)); }catch(e){ navigator.clipboard&&navigator.clipboard.writeText(link); toast('Link copied'); } }
 function renderLink(){
   const box=$('link-box'); if(!SHARED){box.classList.add('hidden');return;}
-  setTimeout(()=>{ if(role==='owner'&&!$('add-car')){ const b=document.createElement('button'); b.id='add-car'; b.className='ghost'; b.style.cssText='width:100%;margin-top:8px'; b.textContent='+ Add another car'; box.appendChild(b);
-    b.onclick=()=>ask('Add another car? You will get a new invite link for its driver.',async ok=>{ if(!ok)return; try{ useServer(await api('start',{role:'owner',another:true})); applyRole(); go('set'); toast('New car added. Set its name, then invite its driver'); }catch(e){toast(e.message);} }); } },0);
-  const other=role==='driver'?'owner':'driver';
   box.classList.remove('hidden');
-  box.innerHTML=`<h3>People</h3><div class="row"><span>You are the</span><b>${role}</b></div>`+(linked
-    ?`<div class="row"><span>The ${other}</span><b class="pos">Linked ✓</b></div><button class="ghost" id="unlink" style="width:100%;margin-top:8px">Remove the ${other}</button>`
-    :`<div class="muted" style="font-size:13px;margin:6px 0">The ${other} isn't linked yet. Send them an invite link. When they open it in Telegram, you'll both see the same record.</div><button class="primary" id="invite">Invite the ${other}</button>`);
-  if($('invite')) $('invite').onclick=async()=>{ try{ const r=await api('invite');
-      const text=`Join my CarBook as the ${other}, so we both see every payment:`;
-      tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(r.link)+'&text='+encodeURIComponent(text));
-    }catch(e){toast(e.message);} };
-  if($('unlink')) $('unlink').onclick=()=>ask(`Remove the ${other} from this CarBook? They will no longer see it.`,async ok=>{ if(!ok)return; try{ await api('unlink'); linked=false; renderLink(); toast('Removed'); }catch(e){toast(e.message);} });
+  const b=bookInfo||{}, row=(k,v,c)=>`<div class="row"><span>${k}</span><b class="${c||''}">${v}</b></div>`;
+  let h=`<h3>People</h3>${row('You are the',role)}`;
+  h+=row('Driver',b.has_driver?(role==='driver'?'You':'Linked ✓'):'Not linked yet',b.has_driver?'pos':'muted');
+  h+=row('Owner',b.has_owner?(role==='owner'?'You':'Linked ✓'):'Not linked yet',b.has_owner?'pos':'muted');
+  h+=row('Observers',b.observers?b.observers+' linked':'None',b.observers?'pos':'muted');
+  if(role==='observer'){
+    h+=`<div class="muted" style="font-size:13px;margin:6px 0">You can see the records but not change them. You'll get a message about disputes and unconfirmed payments.</div><button class="ghost" id="leave" style="width:100%">Leave this CarBook</button>`;
+    box.innerHTML=h;
+    $('leave').onclick=()=>ask('Stop observing this CarBook?',async ok=>{ if(!ok)return; try{ await api('leave'); toast('You have left'); location.reload(); }catch(e){toast(e.message);} });
+    return;
+  }
+  const other=role==='driver'?'owner':'driver', hasOther=role==='driver'?b.has_owner:b.has_driver;
+  if(!hasOther) h+=`<div class="muted" style="font-size:13px;margin:6px 0">The ${other} isn't linked yet. Send them an invite link. When they open it in Telegram, you'll both see the same record.</div><button class="primary" id="invite">Invite the ${other}</button>`;
+  else h+=`<button class="ghost" id="unlink" style="width:100%;margin-top:8px">Remove the ${other}</button>`;
+  h+=`<button class="ghost" id="inv-obs" style="width:100%;margin-top:8px">👀 Invite an observer (accountant or mediator)</button>`;
+  if(b.observers) h+=`<button class="ghost" id="rm-obs" style="width:100%;margin-top:8px">Remove observer${b.observers>1?'s':''}</button>`;
+  if(role==='driver'&&b.has_owner) h+=`<button class="ghost" id="new-owner" style="width:100%;margin-top:8px">Start fresh with a new owner</button>`;
+  if(role==='owner') h+=`<button class="ghost" id="add-car" style="width:100%;margin-top:8px">+ Add another car</button>`;
+  box.innerHTML=h;
+  if($('invite')) $('invite').onclick=async()=>{ try{ const r=await api('invite'); share(r.link,`Join my CarBook as the ${other}, so we both see every payment:`); }catch(e){toast(e.message);} };
+  $('inv-obs').onclick=async()=>{ try{ const r=await api('invite_observer'); share(r.link,'Join my CarBook as an observer. You can see the records and help if there is a disagreement:'); }catch(e){toast(e.message);} };
+  if($('rm-obs')) $('rm-obs').onclick=()=>ask('Remove the observer from this CarBook? They will be told.',async ok=>{ if(!ok)return; try{ useServer(await api('remove_observers')); renderLink(); toast('Observer removed'); }catch(e){toast(e.message);} });
+  if($('unlink')) $('unlink').onclick=async()=>{
+    const ok=await confirmSteps('Remove the '+other,[
+      [`You are about to remove the <b>${other}</b> from this CarBook.`,'I agree'],
+      [`They will no longer see the records or get any messages. Everything logged so far stays in this CarBook.`,'I understand'],
+      [`They will get a Telegram message saying you removed them.`,'I agree'],
+      [`This can't be undone. To work together again, you would have to send them a new invite.`,'I accept']]);
+    if(!ok) return;
+    try{ await api('unlink'); useServer(await api('me')); renderLink(); toast('The '+other+' has been removed'); }catch(e){toast(e.message);}
+  };
+  if($('new-owner')) $('new-owner').onclick=async()=>{
+    const ok=await confirmSteps('Start fresh with a new owner',[
+      [`You are about to <b>leave this CarBook</b> and start a new, empty one for a new owner.`,'I agree'],
+      [`All your records so far stay with the current owner. You will no longer see them. Download a statement first if you need a copy.`,'I understand'],
+      [`The current owner will get a Telegram message saying you've left.`,'I agree'],
+      [`This can't be undone. You will then invite your new owner from Settings.`,'I accept']]);
+    if(!ok) return;
+    try{ useServer(await api('new_owner')); applyRole(); go('set'); toast('Fresh CarBook ready. Invite your new owner'); }catch(e){toast(e.message);}
+  };
+  if($('add-car')) $('add-car').onclick=()=>ask('Add another car? You will get a new invite link for its driver.',async ok=>{ if(!ok)return; try{ useServer(await api('start',{role:'owner',another:true})); applyRole(); go('set'); toast('New car added. Set its name, then invite its driver'); }catch(e){toast(e.message);} });
 }
 function refreshAll(){ renderReset(); greet(); if(!$('v-add').classList.contains('hidden')) renderToday(); if(!$('v-list').classList.contains('hidden')) renderList(); if(!$('v-set').classList.contains('hidden')) fillSet(); }
 function renderReset(){
   const other=role==='driver'?'owner':'driver', box=$('reset-box'), ban=$('reset-banner');
   ban.innerHTML='';
-  if(SHARED&&resetReq&&resetReq.by!==role){
+  if(SHARED&&resetReq&&resetReq.by!==role&&role!=='observer'){
     ban.innerHTML=`<div class="card alert"><b>The ${resetReq.by} wants to reset CarBook</b>
       <div class="muted" style="font-size:13px;margin:4px 0 8px">This deletes every entry for both of you and puts the targets back to default. It can't be undone. Nothing is deleted unless you agree.</div>
       <div class="grid2"><button class="ghost" id="rs-no">Decline</button><button class="danger" id="rs-ok" style="margin-top:0">Agree to reset</button></div></div>`;
@@ -587,8 +715,8 @@ function renderReset(){
       refreshAll();
     }catch(e){toast(e.message);} });
 }
-function fillSet(){const s=db.settings;renderLink();renderReset();$('s-car').value=s.car||'';$('s-daily').value=s.daily??200;$('s-days').value=String(s.days||7);$('s-svc').value=s.svc||'';$('s-lastsvc').value=s.lastsvc||'';previewTarget();}
-$('save-set').onclick=async()=>{Object.assign(db.settings,{car:$('s-car').value.trim(),daily:num($('s-daily').value),days:num($('s-days').value)||7,svc:num($('s-svc').value),lastsvc:num($('s-lastsvc').value)});try{await putSettings();}catch(e){toast(e.message);return;}greet();haptic();toast('Settings saved');};
+function fillSet(){const s=db.settings;renderLink();renderReset();$('s-car').value=s.car||'';$('s-daily').value=s.daily??200;$('s-days').value=String(s.days||7);$('s-svc').value=s.svc||'';$('s-lastsvc').value=s.lastsvc||'';const dc=s.docs||{};['insurance','roadworthy','licence'].forEach(k=>$('d-'+k).value=dc[k]||'');previewTarget();}
+$('save-set').onclick=async()=>{Object.assign(db.settings,{car:$('s-car').value.trim(),daily:num($('s-daily').value),days:num($('s-days').value)||7,svc:num($('s-svc').value),lastsvc:num($('s-lastsvc').value),docs:{insurance:$('d-insurance').value,roadworthy:$('d-roadworthy').value,licence:$('d-licence').value}});try{await putSettings();}catch(e){toast(e.message);return;}greet();haptic();toast('Settings saved');};
 $('csv').onclick=()=>{
   const rows=[['Date','Time','Kind','Type','Part','Amount (GHS)','Paid by','Method','Reference','Odometer km','Litres','Details']];
   all().reverse().forEach(([,x])=>rows.push([x.date,x.time,x.kind==='earn'?'Bolt earnings':x.kind==='pay'?'Payment to '+owner():'Expense',x.kind==='earn'?'':x.kind==='pay'?(x.type==='sales'?'Daily sales':'Other request'):CAT[x.cat],x.part||'',x.amount,x.kind==='exp'?(x.paidby==='owner'?owner():'Driver'):'',x.how,x.ref,x.odo||'',x.litres||'',x.note]));
@@ -598,11 +726,11 @@ $('csv').onclick=()=>{
 
 function greet(){
   $('title').textContent='CarBook';
-  const who=SHARED?(role==='owner'?'Owner':'Driver'):'';
+  const who=SHARED?(role==='owner'?'Owner':role==='observer'?'Observer (view only)':'Driver'):'';
   $('hello').textContent=[who,db.settings.car].filter(Boolean).join(' · ')||'Payments to the owner and car expenses';
   const pick=$('car-pick');
   if(SHARED&&books.length>1){ pick.classList.remove('hidden');
-    pick.innerHTML=books.map((b,i)=>`<option value="${b.id}" ${b.id===curBook?'selected':''}>${esc(b.car||'Car '+(i+1))}${b.role==='driver'?' (you drive)':''}${b.linked?'':' · not linked'}</option>`).join('');
+    pick.innerHTML=books.map((b,i)=>`<option value="${b.id}" ${b.id===curBook?'selected':''}>${esc(b.car||'Car '+(i+1))}${b.role==='driver'?' (you drive)':b.role==='observer'?' (observing)':''}${b.linked?'':' · not linked'}</option>`).join('');
     pick.onchange=()=>switchBook(pick.value);
   } else pick.classList.add('hidden');
 }
@@ -611,10 +739,11 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.
 async function switchBook(id){ if(id===curBook) return; const prev=curBook; curBook=id;
   try{ useServer(await api('me')); applyRole(); }catch(e){ curBook=prev; toast(e.message); } }
 function applyRole(){
-  document.querySelector('.tabs [data-v=add]').classList.toggle('hidden',SHARED&&role==='owner');
+  document.querySelector('.tabs [data-v=add]').classList.toggle('hidden',SHARED&&role!=='driver');
+  document.querySelectorAll('.ed').forEach(e=>e.classList.toggle('hidden',SHARED&&role==='observer'));
   document.querySelector('.tabs').classList.remove('hidden');
   storeInfo(); greet(); resetForm(); renderReset(); showAsk();
-  go(SHARED&&role==='owner'?'list':'add');
+  go(SHARED&&role!=='driver'?'list':'add');
 }
 async function begin(r){ for(const b of ['as-driver','as-owner']) $(b).disabled=true;
   try{ const res=await api('start',{role:r,settings:db.settings,items:r==='driver'?db.items:{}}); useServer(res); applyRole(); fillSet(); go('set'); toast('Now invite the '+(r==='driver'?'owner':'driver')); }
