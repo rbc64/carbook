@@ -111,7 +111,7 @@ function workDays(from, to, days, off) {
   while (d <= e) { const w = d.getUTCDay(); if ((days >= 7 || (days === 6 && w !== 0) || (days <= 5 && w !== 0 && w !== 6)) && !(off && off.has(isoDay(d)))) n++; d.setUTCDate(d.getUTCDate() + 1); }
   return n;
 }
-function counts(x) { return !(((x.kind === 'exp' || x.kind === 'off') && x.ask && x.status !== 'ok') || (x.kind === 'pay' && x.status === 'draft')); } // waiting for approval: not counted yet
+function counts(x) { return !(((x.kind === 'exp' || x.kind === 'off') && x.ask && x.status !== 'ok') || ((x.kind === 'pay' || x.kind === 'exp') && x.status === 'draft')); } // waiting for approval: not counted yet
 const offDays = items => new Set(items.filter(x => x.kind === 'off' && counts(x)).map(x => x.date));
 async function monthSummary(env, book, month) { // month = 'YYYY-MM'
   const s = JSON.parse(book.settings || '{}'), daily = Number(s.daily) || 0, days = Number(s.days) || 7;
@@ -257,6 +257,15 @@ function askLine(x, car) {
 const carOf = b => JSON.parse(b.settings || '{}').car || '';
 function offLine(x, car) {
   return `📅 The driver${car ? ' of ' + esc(car) : ''} is asking for a <b>day off</b> on <b>${x.date}</b>\nReason: ${esc(x.reason || 'not given')}${x.note ? '\n' + esc(x.note) : ''}\n\nIf you approve, that day won't count against the daily target.`;
+}
+function expLine(x, car) {
+  return `🧾 The driver${car ? ' of ' + esc(car) : ''} logged a car expense\n<b>${money(x.amount)}</b> · ${esc(CATN[x.cat] || 'Expense')}${x.part ? ' · ' + esc(x.part) : ''}${x.litres ? ' · ' + x.litres + ' L' : ''}\n${x.date}${x.note ? ' · ' + esc(x.note) : ''}${x.odo ? '\nOdometer ' + x.odo + ' km' : ''}${x.paidby === 'owner' ? '\nPaid by: owner' : ''}`;
+}
+async function notifySent(env, book, id, x) { // the owner hears about an entry only once the driver sends it
+  const car = carOf(book);
+  if (x.kind === 'pay') return tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: payLine(x, car), reply_markup: confirmKb(id) });
+  if (x.ask) return tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: askLine(x, car), reply_markup: approveKb(id) });
+  return tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: expLine(x, car), reply_markup: openBtn(env, 'View in CarBook') });
 }
 const lineFor = (x, car) => x.kind === 'off' ? offLine(x, car) : x.kind === 'exp' ? askLine(x, car) : payLine(x, car);
 
@@ -435,17 +444,16 @@ async function api(req, env, path) {
     if (x.kind === 'off' && book.owner_id) x.ask = true;
     if (x.ask && !book.owner_id) delete x.ask;
     // Payments stay on the driver's side ("draft") until the driver chooses to send them to the owner.
-    const sendNow = x.kind === 'pay' && !!body.send && !!book.owner_id && (!old || old.status === 'draft');
-    if (x.kind === 'pay' && body.send && !book.owner_id) return err('Invite the owner first, then you can send payments to them', 409);
+    const sendable = x.kind === 'pay' || x.kind === 'exp';
+    const sendNow = sendable && !!body.send && !!book.owner_id && (!old || old.status === 'draft');
+    if (sendable && body.send && !book.owner_id) return err('Invite the owner first, then you can send entries to them', 409);
     if (old) await env.DB.prepare(`UPDATE items SET data=?, updated=?, status=${sendNow ? "'pending'" : "CASE WHEN status='no' THEN 'pending' ELSE status END"} WHERE id=?`).bind(JSON.stringify(x), Date.now(), id).run();
-    else await env.DB.prepare('INSERT INTO items (id,book_id,data,status,created,updated) VALUES (?,?,?,?,?,?)').bind(id, book.id, JSON.stringify(x), x.kind === 'pay' && !sendNow ? 'draft' : 'pending', Date.now(), Date.now()).run();
-    if (sendNow) {
-      await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: payLine(x, carOf(book)), reply_markup: confirmKb(id) });
-    }
-    if (!old && x.ask && book.owner_id) {
+    else await env.DB.prepare('INSERT INTO items (id,book_id,data,status,created,updated) VALUES (?,?,?,?,?,?)').bind(id, book.id, JSON.stringify(x), sendable && !sendNow ? 'draft' : 'pending', Date.now(), Date.now()).run();
+    if (sendNow) await notifySent(env, book, id, x);
+    if (!old && x.ask && book.owner_id && x.kind === 'off') {
       await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: lineFor(x, carOf(book)), reply_markup: approveKb(id) });
     }
-    return json({ ok: true, id, status: x.kind === 'pay' ? (sendNow ? 'pending' : (old ? old.status : 'draft')) : undefined });
+    return json({ ok: true, id, status: sendable ? (sendNow ? 'pending' : (old ? old.status : 'draft')) : undefined });
   }
 
   if (path === 'send') { // send saved payments to the owner
@@ -456,9 +464,9 @@ async function api(req, env, path) {
     for (const id of ids) {
       const row = await env.DB.prepare("SELECT data FROM items WHERE id=? AND book_id=? AND status='draft'").bind(id, book.id).first();
       if (!row) continue;
-      const x = JSON.parse(row.data); if (x.kind !== 'pay') continue;
+      const x = JSON.parse(row.data); if (x.kind !== 'pay' && x.kind !== 'exp') continue;
       await env.DB.prepare("UPDATE items SET status='pending', updated=? WHERE id=?").bind(Date.now(), id).run();
-      await tg(env, 'sendMessage', { chat_id: book.owner_id, parse_mode: 'HTML', text: payLine(x, carOf(book)), reply_markup: confirmKb(id) });
+      await notifySent(env, book, id, x);
       n++;
     }
     return json({ ok: true, sent: n });
