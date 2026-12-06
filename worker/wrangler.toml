@@ -5,6 +5,7 @@ compatibility_date = "2026-06-01"
 [vars]
 BOT_USERNAME = "CarBookGHBot"
 APP_URL = "https://rbc64.github.io/carbook/"
+WORKER_URL = "https://carbook.tenplusdigitalone.workers.dev"
 
 [[d1_databases]]
 binding = "DB"

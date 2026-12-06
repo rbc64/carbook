@@ -11,6 +11,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS resets (book_id TEXT PRIMARY KEY, by_role TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS observers (book_id TEXT NOT NULL, user_id INTEGER NOT NULL, created INTEGER, PRIMARY KEY (book_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS obs_invites (code TEXT PRIMARY KEY, book_id TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS obs_links (code TEXT PRIMARY KEY, book_id TEXT NOT NULL, by_role TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS obs_requests (book_id TEXT NOT NULL, user_id INTEGER NOT NULL, by_role TEXT NOT NULL, at INTEGER, PRIMARY KEY (book_id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS owe_links (code TEXT PRIMARY KEY, book_id TEXT NOT NULL, name_key TEXT NOT NULL, user_id INTEGER, last_nudge INTEGER, nudges INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS deletions (book_id TEXT PRIMARY KEY, by_role TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, book_id TEXT NOT NULL, data TEXT NOT NULL, created INTEGER)`,
 ];
 let schemaReady = false;
@@ -90,6 +94,12 @@ async function full(env, book, uid) {
   const out = bookOut(book, uid);
   out.reset = await resetOf(env, book.id);
   out.observers = (await observersOf(env, book.id)).length;
+  if (out.role !== 'observer') {
+    const { results: oq } = await env.DB.prepare('SELECT user_id, by_role FROM obs_requests WHERE book_id=?').bind(book.id).all();
+    out.obs_pending = oq.map(r => ({ user: r.user_id, by: r.by_role }));
+    const dl = await env.DB.prepare('SELECT by_role, at FROM deletions WHERE book_id=?').bind(book.id).first();
+    out.del = dl && Date.now() - dl.at < RESET_TTL ? { by: dl.by_role } : null;
+  }
   const books = (await booksOf(env, uid)).map(b => { const s = JSON.parse(b.settings || '{}'); return { id: b.id, role: roleOf(b, uid), car: s.car || '', linked: !!(b.driver_id && b.owner_id) }; });
   return json({ book: out, books, items: await itemsOf(env, book.id, out.role) });
 }
@@ -128,6 +138,25 @@ async function monthSummary(env, book, month) { // month = 'YYYY-MM'
 /* ---------- statement page (signed link, opens in any browser) ---------- */
 async function statementSig(env, bookId, month, role) { return hex(await hmac('carbook-statement:' + env.BOT_TOKEN, `${bookId}|${month}|${role}`)).slice(0, 32); }
 const CATN = { petrol: 'Petrol', servicing: 'Servicing / repair', bolt: 'Bolt commission', misc: 'Miscellaneous' };
+async function receiptPage(env, url) {
+  const b = url.searchParams.get('b'), i = url.searchParams.get('i') || '';
+  if (url.searchParams.get('s') !== await statementSig(env, b, i, 'receipt')) return new Response('This receipt link is not valid.', { status: 403 });
+  const book = await getBook(env, b), row = book && await env.DB.prepare('SELECT data FROM items WHERE id=? AND book_id=?').bind(i, b).first();
+  if (!row) return new Response('Not found', { status: 404 });
+  const x = JSON.parse(row.data), paid = !!x.paid, car = carOf(book);
+  const no = 'CB-' + i.slice(-6).toUpperCase();
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${paid ? 'Receipt' : 'Payment request'} ${no}</title>
+<style>body{font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;color:#14171c;background:#f4f5f7;margin:0;padding:24px 16px}.r{max-width:420px;margin:0 auto;background:#fff;border-radius:14px;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.08)}h1{font-size:20px;margin:0}.m{color:#6b7280;font-size:13px}.amt{font-size:34px;font-weight:800;margin:14px 0 4px}.st{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:13px;background:${paid ? '#dcfce7;color:#15803d' : '#fef3c7;color:#b45309'}}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px 0;border-bottom:1px solid #eee;vertical-align:top}td:first-child{color:#6b7280;width:38%}button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:#1f9d55;color:#fff;font-size:15px}@media print{body{background:#fff;padding:0}.r{box-shadow:none}button{display:none}}</style></head><body><div class="r">
+<h1>${paid ? 'Trip receipt' : 'Trip payment request'}</h1><div class="m">${no}${car ? ' · ' + esc(car) : ''}</div>
+<div class="amt">${money(x.amount)}</div><span class="st">${paid ? 'PAID' + (x.paid_date ? ' · ' + x.paid_date : '') : 'AWAITING PAYMENT'}</span>
+<table><tr><td>For</td><td><b>${esc(x.name)}</b></td></tr>
+<tr><td>Trip</td><td>${esc(x.from || '—')} → ${esc(x.to || '—')}</td></tr>
+<tr><td>Date</td><td>${x.date}${x.time ? ' · about ' + x.time : ''}</td></tr>
+${x.note ? `<tr><td>Details</td><td>${esc(x.note)}</td></tr>` : ''}${paid && x.paid_how ? `<tr><td>Paid by</td><td>${esc(x.paid_how)}</td></tr>` : ''}${paid && x.received !== undefined && x.received !== x.amount ? `<tr><td>Amount received</td><td>${money(x.received)} (${x.received > x.amount ? 'includes ' + money(x.received - x.amount) + ' tip' : money(x.amount - x.received) + ' less than charged'})</td></tr>` : ''}</table>
+<div class="m" style="margin-top:14px">Issued ${new Date().toLocaleDateString('en-GB')} with CarBook</div>
+<button onclick="print()">Save as PDF or print</button></div></body></html>`;
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
 async function statementPage(env, url) {
   const b = url.searchParams.get('b'), m = url.searchParams.get('m'), r = url.searchParams.get('r') === 'driver' ? 'driver' : 'owner';
   if (!/^\d{4}-\d{2}$/.test(m || '') || url.searchParams.get('s') !== await statementSig(env, b, m, r)) return new Response('This statement link is not valid.', { status: 403 });
@@ -185,7 +214,7 @@ async function respondReset(env, book, role, agree) {
 async function itemsOf(env, bookId, role) {
   const { results } = await env.DB.prepare('SELECT id,data,status,status_at FROM items WHERE book_id=?').bind(bookId).all();
   const out = {};
-  for (const r of results) { try { const x = JSON.parse(r.data); if (role !== 'driver' && x.kind === 'earn') continue; out[r.id] = { ...x, status: r.status, status_at: r.status_at }; } catch {} } // driver's earnings stay private
+  for (const r of results) { try { const x = JSON.parse(r.data); if (role !== 'driver' && (x.kind === 'earn' || x.kind === 'trip')) continue; out[r.id] = { ...x, status: r.status, status_at: r.status_at }; } catch {} } // driver's earnings stay private
   if (env.BOT_TOKEN) for (const x of Object.values(out)) if (x.photo) x.photo_url = `/photo?id=${x.photo}&s=${await photoSig(env, x.photo)}`;
   return out;
 }
@@ -201,13 +230,16 @@ async function photoPage(env, url) {
   return new Response(bin, { headers: { 'Content-Type': m[1], 'Cache-Control': 'private, max-age=86400', ...CORS } });
 }
 function cleanItem(x) {
-  const keep = ['kind', 'type', 'cat', 'part', 'amount', 'date', 'time', 'how', 'ref', 'note', 'paidby', 'odo', 'litres', 'ask', 'reason', 'photo'];
+  const keep = ['kind', 'type', 'cat', 'part', 'amount', 'date', 'time', 'how', 'ref', 'note', 'paidby', 'odo', 'litres', 'ask', 'reason', 'photo', 'name', 'from', 'to', 'paid', 'paid_date', 'paid_how', 'received'];
   const o = {}; for (const k of keep) if (x[k] !== undefined && x[k] !== '') o[k] = x[k];
-  if (!['pay', 'exp', 'earn', 'off'].includes(o.kind)) throw new Error('bad kind');
+  if (!['pay', 'exp', 'earn', 'off', 'trip'].includes(o.kind)) throw new Error('bad kind');
   o.amount = Number(o.amount || 0);
   if (o.kind === 'off') o.amount = 0; else if (!(o.amount > 0) || o.amount > 1e7) throw new Error('bad amount');
   if (o.photo && !/^[a-z0-9]{6,20}$/.test(String(o.photo))) delete o.photo;
   if (o.reason) o.reason = String(o.reason).slice(0, 60);
+  for (const k of ['name', 'from', 'to', 'paid_how']) if (o[k]) o[k] = String(o[k]).slice(0, 120);
+  if (o.kind === 'trip') { if (!o.name) throw new Error('Add the name of the person'); o.paid = !!o.paid; if (o.paid_date && !/^\d{4}-\d{2}-\d{2}$/.test(o.paid_date)) delete o.paid_date; if (o.received !== undefined) { o.received = Number(o.received); if (!(o.received >= 0) || o.received > 1e7) delete o.received; } }
+  else for (const k of ['name', 'from', 'to', 'paid', 'paid_date', 'paid_how', 'received']) delete o[k];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date || '')) throw new Error('bad date');
   for (const k of ['note', 'ref', 'part', 'how']) if (o[k]) o[k] = String(o[k]).slice(0, 500);
   if (o.ask && o.kind !== 'exp' && o.kind !== 'off') delete o.ask; if (o.ask) o.ask = true;
@@ -276,6 +308,7 @@ async function api(req, env, path) {
     const raw = String(body.code || '').trim().toLowerCase();
     const r = /watch_/.test(raw) ? await joinObserver(env, raw.replace(/^.*watch_/, ''), uid) : await joinBook(env, raw.replace(/^.*join_/, ''), uid);
     if (r.error) return err(r.error);
+    if (r.pending) return json({ pending: true });
     book = await getBook(env, r.book.id);
     return full(env, book, uid);
   }
@@ -305,10 +338,67 @@ async function api(req, env, path) {
   }
 
   if (path === 'invite_observer') {
-    const ex = await env.DB.prepare('SELECT code FROM obs_invites WHERE book_id=?').bind(book.id).first();
+    const role = isDriver ? 'driver' : 'owner';
+    const ex = await env.DB.prepare('SELECT code FROM obs_links WHERE book_id=? AND by_role=?').bind(book.id, role).first();
     const code = ex ? ex.code : rid(10);
-    if (!ex) await env.DB.prepare('INSERT INTO obs_invites (code, book_id) VALUES (?,?)').bind(code, book.id).run();
+    if (!ex) await env.DB.prepare('INSERT INTO obs_links (code, book_id, by_role) VALUES (?,?,?)').bind(code, book.id, role).run();
     return json({ link: `https://t.me/${env.BOT_USERNAME}?start=watch_${code}` });
+  }
+
+  if (path === 'observer_respond') {
+    const r = await respondObserver(env, book, isDriver ? 'driver' : 'owner', Number(body.user), !!body.agree);
+    if (r.error) return err(r.error, 409);
+    return full(env, book, uid);
+  }
+
+  if (path === 'owe_link' || path === 'chase') { // a link the person who owes taps to get reminders; or remind them now
+    if (!isDriver) return err('Only the driver can do this', 403);
+    const name = String(body.name || '').trim().slice(0, 120); if (!name) return err('Missing name');
+    const key = name.toLowerCase();
+    let ol = await env.DB.prepare('SELECT * FROM owe_links WHERE book_id=? AND name_key=?').bind(book.id, key).first();
+    if (!ol) { ol = { code: rid(10), user_id: null }; await env.DB.prepare('INSERT INTO owe_links (code, book_id, name_key) VALUES (?,?,?)').bind(ol.code, book.id, key).run(); }
+    const link = `https://t.me/${env.BOT_USERNAME}?start=owe_${ol.code}`;
+    if (path === 'owe_link') return json({ link, linked: !!ol.user_id });
+    if (!ol.user_id) return json({ linked: false, link });
+    const sent = await oweReminder(env, book, key, ol.user_id, new URL(req.url).origin);
+    if (!sent) return err('Nothing is owed by this person right now');
+    await env.DB.prepare('UPDATE owe_links SET last_nudge=?, nudges=COALESCE(nudges,0)+1 WHERE code=?').bind(Date.now(), ol.code).run();
+    return json({ linked: true, sent: true });
+  }
+
+  if (path === 'receipt') {
+    if (!isDriver) return err('Only the driver makes receipts', 403);
+    const row = await env.DB.prepare('SELECT data FROM items WHERE id=? AND book_id=?').bind(String(body.id), book.id).first();
+    if (!row || JSON.parse(row.data).kind !== 'trip') return err('Trip not found', 404);
+    const u = new URL(req.url), id = String(body.id);
+    return json({ url: `${u.origin}/receipt?b=${book.id}&i=${encodeURIComponent(id)}&s=${await statementSig(env, book.id, id, 'receipt')}` });
+  }
+
+  if (path === 'delete_request') { // delete the whole book from the server, with the other side's agreement
+    const role = isDriver ? 'driver' : 'owner', otherId = isDriver ? book.owner_id : book.driver_id;
+    if (!otherId) { await purge(env, book, `This CarBook${carOf(book) ? ' for ' + carOf(book) : ''} has been deleted.`); return json({ deleted: true }); }
+    const ex = await env.DB.prepare('SELECT by_role FROM deletions WHERE book_id=?').bind(book.id).first();
+    if (ex && ex.by_role !== role) return err(`The ${ex.by_role} has already asked to delete this CarBook. You can agree to it instead.`, 409);
+    await env.DB.prepare('INSERT OR REPLACE INTO deletions (book_id, by_role, at) VALUES (?,?,?)').bind(book.id, role, Date.now()).run();
+    await tg(env, 'sendMessage', { chat_id: otherId, parse_mode: 'HTML', reply_markup: openBtn(env, 'Review in CarBook'),
+      text: `🗑 The ${role} wants to <b>delete this CarBook completely</b>${carOf(book) ? ' (' + esc(carOf(book)) + ')' : ''}. Every entry, photo and link would be removed from the server for good.\n\nNothing happens unless you agree in CarBook. The request expires in 48 hours.` });
+    return full(env, book, uid);
+  }
+
+  if (path === 'delete_respond') {
+    const ex = await env.DB.prepare('SELECT by_role, at FROM deletions WHERE book_id=?').bind(book.id).first(), role = isDriver ? 'driver' : 'owner';
+    if (!ex || Date.now() - ex.at > RESET_TTL) return err('There is no delete request waiting.', 409);
+    if (ex.by_role === role) return err('You asked for this. The other person has to agree.', 409);
+    if (body.agree) { await purge(env, book, `🗑 This CarBook${carOf(book) ? ' for ' + carOf(book) : ''} has been deleted completely, by agreement of the driver and the owner.`); return json({ deleted: true }); }
+    await env.DB.prepare('DELETE FROM deletions WHERE book_id=?').bind(book.id).run();
+    const reqId = ex.by_role === 'driver' ? book.driver_id : book.owner_id;
+    if (reqId) await tg(env, 'sendMessage', { chat_id: reqId, text: `The ${role} declined deleting the CarBook. Nothing was deleted.` });
+    return full(env, book, uid);
+  }
+
+  if (path === 'delete_cancel') {
+    await env.DB.prepare('DELETE FROM deletions WHERE book_id=? AND by_role=?').bind(book.id, isDriver ? 'driver' : 'owner').run();
+    return full(env, book, uid);
   }
 
   if (path === 'remove_observers') {
@@ -456,10 +546,22 @@ async function webhook(req, env) {
 
   if (u.message && u.message.text) {
     const m = u.message, from = m.from, text = m.text.trim();
+    const owe = text.match(/^\/start owe_([a-z0-9]+)/);
+    if (owe) {
+      const ol = await env.DB.prepare('SELECT * FROM owe_links WHERE code=?').bind(owe[1]).first();
+      const book = ol && await getBook(env, ol.book_id);
+      if (!book) return reply(env, m.chat.id, 'That link is not valid any more.');
+      await env.DB.prepare('UPDATE owe_links SET user_id=?, last_nudge=?, nudges=0 WHERE code=?').bind(from.id, Date.now(), ol.code).run();
+      const any = await oweReminder(env, book, ol.name_key, from.id, new URL(req.url).origin, true);
+      if (!any) await reply(env, m.chat.id, 'Thanks! You have nothing to pay right now.');
+      if (book.driver_id) await tg(env, 'sendMessage', { chat_id: book.driver_id, text: `🔔 ${titleCase(ol.name_key)} opened your payment reminder link. CarBook will remind them every 2 days until you mark their trips as paid.` });
+      return new Response('ok');
+    }
     const watch = text.match(/^\/start watch_([a-z0-9]+)/);
     if (watch) {
       const r = await joinObserver(env, watch[1], from.id);
       if (r.error) return reply(env, m.chat.id, r.error);
+      if (r.pending) return reply(env, m.chat.id, `Thanks. You've asked to be an <b>observer</b>${carOf(r.book) ? ' of ' + esc(carOf(r.book)) : ''}. Both the driver and the owner have to agree, so you'll get a message here once the other side allows it.`);
       return reply(env, m.chat.id, `Welcome! You're now an <b>observer</b>${carOf(r.book) ? ' of ' + esc(carOf(r.book)) : ''}.\n\nYou can see every payment, expense and target, but you can't change anything. You'll get a message if a payment is disputed or goes unconfirmed, and you can nudge the owner or driver from the app.`, openBtn(env));
     }
     const join = text.match(/^\/start join_([a-z0-9]+)/);
@@ -478,6 +580,15 @@ async function webhook(req, env) {
 
   if (u.callback_query) {
     const q = u.callback_query, [act, id] = (q.data || '').split(':');
+    if (act === 'ob_ok' || act === 'ob_no') {
+      const [, bid, usr] = (q.data || '').split(':');
+      const book = await getBook(env, bid);
+      if (!book || (book.driver_id !== q.from.id && book.owner_id !== q.from.id)) { await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This request is not for you.' }); return new Response('ok'); }
+      const r = await respondObserver(env, book, book.driver_id === q.from.id ? 'driver' : 'owner', Number(usr), act === 'ob_ok');
+      await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: r.error || (act === 'ob_ok' ? 'Observer allowed' : 'Observer declined') });
+      if (!r.error && q.message) await tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: act === 'ob_ok' ? '✅ You allowed the observer.' : '❌ You declined the observer.' });
+      return new Response('ok');
+    }
     if (act === 'rs_ok' || act === 'rs_no') {
       const book = await getBook(env, id);
       if (!book || (book.driver_id !== q.from.id && book.owner_id !== q.from.id)) { await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This request is not for you.' }); return new Response('ok'); }
@@ -502,14 +613,66 @@ async function webhook(req, env) {
   return new Response('ok');
 }
 async function joinObserver(env, code, uid) {
-  const inv = code && await env.DB.prepare('SELECT book_id FROM obs_invites WHERE code=?').bind(code).first();
+  const inv = code && await env.DB.prepare('SELECT book_id, by_role FROM obs_links WHERE code=?').bind(code).first();
   if (!inv) return { error: 'That observer link is not valid any more. Ask for a new one.' };
   const book = await getBook(env, inv.book_id);
   if (!book) return { error: 'That CarBook no longer exists.' };
   if (book.driver_id === uid || book.owner_id === uid) return { error: 'You are already the driver or owner of this CarBook.' };
+  if (await env.DB.prepare('SELECT 1 FROM observers WHERE book_id=? AND user_id=?').bind(book.id, uid).first()) return { book, role: 'observer' };
+  const otherId = inv.by_role === 'driver' ? book.owner_id : book.driver_id;
+  if (otherId) { // both sides must agree to an observer
+    await env.DB.prepare('INSERT OR REPLACE INTO obs_requests (book_id, user_id, by_role, at) VALUES (?,?,?,?)').bind(book.id, uid, inv.by_role, Date.now()).run();
+    await tg(env, 'sendMessage', { chat_id: otherId, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '✅ Allow', callback_data: `ob_ok:${book.id}:${uid}` }, { text: '❌ Decline', callback_data: `ob_no:${book.id}:${uid}` }]] },
+      text: `👀 The ${inv.by_role} has invited an <b>observer</b> (for example an accountant or mediator) to your CarBook${carOf(book) ? ' for ' + esc(carOf(book)) : ''}. They would see the records but not change anything.\n\nThey only get in if you allow it.` });
+    return { book, pending: true };
+  }
   await env.DB.prepare('INSERT OR IGNORE INTO observers (book_id, user_id, created) VALUES (?,?,?)').bind(book.id, uid, Date.now()).run();
-  for (const id of [book.driver_id, book.owner_id]) if (id) await tg(env, 'sendMessage', { chat_id: id, text: `👀 An observer has joined your CarBook${carOf(book) ? ' for ' + carOf(book) : ''}. They can see the records but can't change anything.` });
+  const inviter = inv.by_role === 'driver' ? book.driver_id : book.owner_id;
+  if (inviter) await tg(env, 'sendMessage', { chat_id: inviter, text: `👀 Your observer has joined the CarBook${carOf(book) ? ' for ' + carOf(book) : ''}.` });
   return { book, role: 'observer' };
+}
+async function respondObserver(env, book, role, user, agree) {
+  const rq = await env.DB.prepare('SELECT by_role FROM obs_requests WHERE book_id=? AND user_id=?').bind(book.id, user).first();
+  if (!rq) return { error: 'That request is no longer waiting.' };
+  if (rq.by_role === role) return { error: 'You invited this observer. The other side has to allow it.' };
+  await env.DB.prepare('DELETE FROM obs_requests WHERE book_id=? AND user_id=?').bind(book.id, user).run();
+  const inviter = rq.by_role === 'driver' ? book.driver_id : book.owner_id, car = carOf(book);
+  if (agree) {
+    await env.DB.prepare('INSERT OR IGNORE INTO observers (book_id, user_id, created) VALUES (?,?,?)').bind(book.id, user, Date.now()).run();
+    await tg(env, 'sendMessage', { chat_id: user, parse_mode: 'HTML', reply_markup: openBtn(env), text: `✅ You're now an <b>observer</b>${car ? ' of ' + esc(car) : ''}. Both the driver and the owner agreed. You can see the records but can't change anything.` });
+    if (inviter) await tg(env, 'sendMessage', { chat_id: inviter, text: `✅ The ${role} allowed your observer. They can now see the CarBook.` });
+  } else {
+    await tg(env, 'sendMessage', { chat_id: user, text: `The request to observe this CarBook${car ? ' (' + car + ')' : ''} was declined.` });
+    if (inviter) await tg(env, 'sendMessage', { chat_id: inviter, text: `❌ The ${role} declined the observer you invited.` });
+  }
+  return { ok: true };
+}
+const titleCase = s => String(s).replace(/\b\w/g, c => c.toUpperCase());
+async function oweReminder(env, book, key, chatId, origin, first) { // lists what this person still owes, with receipt links
+  const { results } = await env.DB.prepare('SELECT id, data FROM items WHERE book_id=?').bind(book.id).all();
+  const trips = results.map(r => ({ id: r.id, ...JSON.parse(r.data) })).filter(x => x.kind === 'trip' && !x.paid && String(x.name || '').toLowerCase() === key).sort((a, c) => a.date.localeCompare(c.date));
+  if (!trips.length) return false;
+  const total = trips.reduce((t, x) => t + x.amount, 0);
+  const lines = [];
+  for (const x of trips) lines.push(`• ${x.date}${x.time ? ' ' + x.time : ''}: ${esc(x.from || '?')} → ${esc(x.to || '?')} · <b>${money(x.amount)}</b>\n  <a href="${origin}/receipt?b=${book.id}&i=${encodeURIComponent(x.id)}&s=${await statementSig(env, book.id, x.id, 'receipt')}">View receipt</a>`);
+  const head = first ? `Hello ${esc(titleCase(trips[0].name))} 👋 Here are the trips you took that are still waiting for payment:` : `⏰ <b>Payment reminder</b> for ${esc(titleCase(trips[0].name))}. These trips are still unpaid:`;
+  await tg(env, 'sendMessage', { chat_id: chatId, parse_mode: 'HTML', disable_web_page_preview: true,
+    text: `${head}\n\n${lines.join('\n')}\n\n<b>Total owed: ${money(total)}</b>\nPlease pay the driver${carOf(book) ? ' of ' + esc(carOf(book)) : ''} as soon as you can. You'll get a reminder every 2 days until it's settled.` });
+  return true;
+}
+async function chaseDebts(env) { // every 2 days, for people who opened their reminder link
+  const { results } = await env.DB.prepare('SELECT * FROM owe_links WHERE user_id IS NOT NULL').all();
+  const origin = env.WORKER_URL || 'https://carbook.tenplusdigitalone.workers.dev';
+  for (const ol of results) {
+    if (ol.last_nudge && Date.now() - ol.last_nudge < 2 * 86400000 - 3600000) continue;
+    const book = await getBook(env, ol.book_id); if (!book) continue;
+    if (await oweReminder(env, book, ol.name_key, ol.user_id, origin)) await env.DB.prepare('UPDATE owe_links SET last_nudge=?, nudges=COALESCE(nudges,0)+1 WHERE code=?').bind(Date.now(), ol.code).run();
+  }
+}
+async function purge(env, book, msg) {
+  const people = [book.driver_id, book.owner_id, ...(await observersOf(env, book.id))].filter(Boolean);
+  await env.DB.batch(['items', 'photos', 'observers', 'obs_invites', 'obs_links', 'obs_requests', 'resets', 'deletions', 'owe_links'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE book_id=?`).bind(book.id)).concat([env.DB.prepare('DELETE FROM books WHERE id=?').bind(book.id)]));
+  for (const id of people) await tg(env, 'sendMessage', { chat_id: id, text: msg });
 }
 async function joinBook(env, code, uid) {
   if (!code) return { error: 'Missing invite code.' };
@@ -560,6 +723,7 @@ async function staleCheck(env, b, today) {
 /* ---------- daily reminder (cron) ---------- */
 async function remind(env) {
   await ensureSchema(env);
+  try { await chaseDebts(env); } catch (e) { console.log('chase failed ' + e.message); }
   const today = new Date().toISOString().slice(0, 10); // Ghana is UTC
   const dow = new Date().getUTCDay();
   const { results } = await env.DB.prepare('SELECT * FROM books').all();
@@ -591,6 +755,7 @@ export default {
       if (url.pathname === '/telegram') return await webhook(req, env);
       if (url.pathname === '/statement') return await statementPage(env, url);
       if (url.pathname === '/photo') return await photoPage(env, url);
+      if (url.pathname === '/receipt') return await receiptPage(env, url);
       if (url.pathname === '/setup') { // one-time: point the bot at this worker (harmless to repeat)
         if (!env.BOT_TOKEN) return new Response('Add the BOT_TOKEN secret first.', { status: 400 });
         const r = await tg(env, 'setWebhook', { url: `${url.origin}/telegram`, secret_token: await hookSecret(env), allowed_updates: ['message', 'callback_query'] });
