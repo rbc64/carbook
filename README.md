@@ -11,10 +11,8 @@ With `API` empty in `index.html`, the app saves to the user's own Telegram accou
 
 1. **Create the database:** Cloudflare dashboard → Storage & Databases → D1 → Create → name it `carbook`. Copy its **Database ID** into `worker/wrangler.toml`.
 2. **Create the Worker from this repo:** Workers & Pages → Create → Import a repository → `rbc64/carbook`, root directory `worker`. Deploy.
-3. **Add two secrets:** Worker → Settings → Variables and Secrets:
-   - `BOT_TOKEN`: the token BotFather gave for @CarBookGHBot
-   - `WEBHOOK_SECRET`: any long random word you make up
-4. **Connect the bot:** open `https://<your-worker>.workers.dev/setup?key=<WEBHOOK_SECRET>` once. It should say "CarBook is connected to Telegram".
+3. **Add the bot token:** Worker → Settings → Variables and Secrets → add a secret `BOT_TOKEN` with the token BotFather gave for @CarBookGHBot.
+4. **Connect the bot:** open `https://<your-worker>.workers.dev/setup` once. It should say "CarBook is connected to Telegram".
 5. **Point the app at the server:** set `const API='https://<your-worker>.workers.dev';` in `index.html` and push.
 
 ## How people use it

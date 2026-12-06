@@ -9,7 +9,7 @@ APP_URL = "https://rbc64.github.io/carbook/"
 [[d1_databases]]
 binding = "DB"
 database_name = "carbook"
-database_id = "PASTE_DATABASE_ID_HERE"
+database_id = "3aaba0d5-f106-46ff-910c-3746a5db6171"
 
 # Daily reminder at 8pm Ghana time (UTC)
 [triggers]

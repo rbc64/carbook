@@ -1,6 +1,6 @@
 // CarBook backend: Cloudflare Worker + D1
 // Env: DB (D1 binding), BOT_TOKEN (secret), BOT_USERNAME (var, e.g. CarBookGHBot),
-//      APP_URL (var, e.g. https://rbc64.github.io/carbook/), WEBHOOK_SECRET (secret)
+//      APP_URL (var, e.g. https://rbc64.github.io/carbook/)
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS books (id TEXT PRIMARY KEY, driver_id INTEGER, owner_id INTEGER, invite TEXT, settings TEXT, created INTEGER)`,
@@ -188,8 +188,10 @@ async function api(req, env, path) {
 }
 
 /* ---------- Telegram webhook ---------- */
+// The webhook secret is derived from the bot token, so the token is the only secret to set up.
+async function hookSecret(env) { return hex(await hmac('carbook-webhook', env.BOT_TOKEN)).slice(0, 48); }
 async function webhook(req, env) {
-  if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) return new Response('no', { status: 403 });
+  if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== await hookSecret(env)) return new Response('no', { status: 403 });
   const u = await req.json().catch(() => ({}));
 
   if (u.message && u.message.text) {
@@ -265,9 +267,9 @@ export default {
       await ensureSchema(env);
       if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname.slice(5));
       if (url.pathname === '/telegram') return await webhook(req, env);
-      if (url.pathname === '/setup') { // one-time: point the bot at this worker
-        if (url.searchParams.get('key') !== env.WEBHOOK_SECRET) return new Response('Add ?key=<your WEBHOOK_SECRET>', { status: 403 });
-        const r = await tg(env, 'setWebhook', { url: `${url.origin}/telegram`, secret_token: env.WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query'] });
+      if (url.pathname === '/setup') { // one-time: point the bot at this worker (harmless to repeat)
+        if (!env.BOT_TOKEN) return new Response('Add the BOT_TOKEN secret first.', { status: 400 });
+        const r = await tg(env, 'setWebhook', { url: `${url.origin}/telegram`, secret_token: await hookSecret(env), allowed_updates: ['message', 'callback_query'] });
         await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'CarBook GH', web_app: { url: env.APP_URL } } });
         return new Response(r.ok ? 'CarBook is connected to Telegram. You can close this page.' : 'Telegram said: ' + JSON.stringify(r), { headers: { 'Content-Type': 'text/plain' } });
       }
