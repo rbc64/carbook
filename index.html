@@ -25,7 +25,7 @@ input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transpar
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48px;cursor:pointer}
 .primary{background:var(--accent);color:var(--ink);width:100%;font-weight:600;margin-top:16px}
-.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.ghost{background:var(--card);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .danger{background:transparent;border:1px solid var(--bad);color:var(--bad);width:100%;margin-top:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:11px 14px;font-size:15px;min-height:44px}
@@ -202,7 +202,7 @@ button{font:inherit;border:0;border-radius:12px;padding:14px 16px;min-height:48p
   <div id="list"></div>
   <div class="card" id="health-box"></div>
   <button class="primary" id="share">Send this report on Telegram</button>
-  <button class="ghost hidden" id="statement" style="width:100%;margin-top:8px">Download monthly statement</button>
+  <button class="hidden" id="statement" style="width:100%;margin-top:8px;background:#ea580c;color:#fff;font-weight:600;box-shadow:0 2px 6px rgba(234,88,12,.35)">📄 Download monthly statement</button>
 </section>
 
 <!-- SETTINGS -->
@@ -658,7 +658,7 @@ $('statement').onclick=async()=>{
 function renderList(){
   renderOwnerDash(); renderCars(); renderHealth();
   $('statement').classList.toggle('hidden',!SHARED);
-  $('statement').textContent='Download statement for '+(period==='month'?D(range().from).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):D(today()).toLocaleDateString('en-GB',{month:'long',year:'numeric'}));
+  $('statement').textContent='📄 Download statement for '+(period==='month'?D(range().from).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):D(today()).toLocaleDateString('en-GB',{month:'long',year:'numeric'}));
   renderPending();
   $('seg').innerHTML=[['week','Week'],['month','Month'],['all','All time']].map(([k,t])=>`<button data-k="${k}" class="${k===period?'on':''}">${t}</button>`).join('');
   $('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{period=b.dataset.k;offset=0;renderList();});
