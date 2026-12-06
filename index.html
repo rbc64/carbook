@@ -54,7 +54,8 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 </style>
 </head>
 <body>
-<header><h1 id="title">CarBook</h1><div class="sub" id="hello">Payments to the owner and car expenses</div></header>
+<header><h1 id="title">CarBook</h1><div class="sub" id="hello">Payments to the owner and car expenses</div>
+  <select id="car-pick" class="hidden" style="margin-top:8px" aria-label="Choose car"></select></header>
 <main>
 <div id="reset-banner"></div>
 
@@ -113,6 +114,9 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
         <div><label for="f-odo">Odometer km (optional)</label><input id="f-odo" inputmode="numeric" placeholder="e.g. 84500"></div>
       </div>
       <div id="litres-wrap"><label for="f-litres">Litres (optional)</label><input id="f-litres" inputmode="decimal" placeholder="e.g. 15"></div>
+      <div id="ask-wrap" class="hidden"><label style="display:flex;gap:10px;align-items:center;color:var(--text);font-size:14px;margin-top:14px">
+        <input type="checkbox" id="f-ask" style="width:22px;height:22px;flex:none"> Ask the owner to approve this before I spend
+      </label></div>
     </div>
 
     <div class="grid2">
@@ -138,6 +142,8 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 
 <!-- RECORD -->
 <section id="v-list" class="hidden">
+  <div class="card hidden" id="owner-dash"></div>
+  <div class="card hidden" id="cars-box"></div>
   <div class="card hidden" id="pending-box"></div>
   <div class="seg" id="seg"></div>
   <div class="seg" id="nav" style="margin-top:6px"></div>
@@ -146,7 +152,9 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
   <div class="card" id="net-box"></div>
   <div class="seg" id="filter"></div>
   <div id="list"></div>
+  <div class="card" id="health-box"></div>
   <button class="primary" id="share">Send this report on Telegram</button>
+  <button class="ghost hidden" id="statement" style="width:100%;margin-top:8px">Download monthly statement</button>
 </section>
 
 <!-- SETTINGS -->
@@ -189,9 +197,9 @@ const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
 /* Address of the CarBook server on Cloudflare. Leave empty to keep records only on the phone. */
 const API='https://carbook.tenplusdigitalone.workers.dev';
 const SHARED=inTG&&!!API;
-let role='driver', linked=false, resetReq=null;
+let role='driver', linked=false, resetReq=null, curBook='', books=[];
 async function api(path,body){
-  const r=await fetch(API.replace(/\/$/,'')+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':tg.initData},body:JSON.stringify(body||{})});
+  const r=await fetch(API.replace(/\/$/,'')+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':tg.initData,'X-Book':curBook||''},body:JSON.stringify(body||{})});
   const j=await r.json().catch(()=>({error:'Could not reach the CarBook server'}));
   if(!r.ok||j.error) throw new Error(j.error||'Something went wrong');
   return j;
@@ -222,7 +230,7 @@ const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY)||'null');}catc
 const lsSet=()=>{try{localStorage.setItem(LKEY,JSON.stringify(db));}catch(e){}};
 const cs=(fn,...a)=>new Promise(r=>{try{CS[fn](...a,(e,v)=>r(e?null:v));}catch(e){r(null);}});
 function useServer(r){
-  role=r.book.role; linked=r.book.linked; resetReq=r.book.reset||null;
+  role=r.book.role; linked=r.book.linked; resetReq=r.book.reset||null; curBook=r.book.id; books=r.books||[];
   db={settings:Object.assign({daily:200,days:7,svc:5000},r.book.settings||{}),items:r.items||{}};
 }
 async function load(){
@@ -265,9 +273,9 @@ const all=()=>Object.entries(db.items).sort((a,b)=>(b[1].date+(b[1].time||'')).l
 let mode='pay',ptype='sales',cat='petrol',part='',editing=null;
 function chips(el,attr,cur,cb){el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset[attr]===cur);b.onclick=()=>cb(b.dataset[attr]);});}
 $('f-part').innerHTML=PARTS.map(p=>`<button data-p="${p}">${p}</button>`).join('');
-function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('how-wrap').classList.toggle('hidden',m==='earn');refreshNote();if(!editing)prefillAmt();}
+function setMode(m){mode=m;chips($('mode'),'m',m,setMode);$('pay-fields').classList.toggle('hidden',m!=='pay');$('exp-fields').classList.toggle('hidden',m!=='exp');$('how-wrap').classList.toggle('hidden',m==='earn');showAsk();refreshNote();if(!editing)prefillAmt();}
 function setP(t){ptype=t;chips($('f-ptype'),'t',t,setP);refreshNote();if(!editing)prefillAmt();}
-function setCat(c){cat=c;chips($('f-cat'),'c',c,setCat);$('part-wrap').classList.toggle('hidden',c!=='servicing');$('litres-wrap').classList.toggle('hidden',c!=='petrol');refreshNote();if(!editing)prefillAmt();}
+function setCat(c){cat=c;chips($('f-cat'),'c',c,setCat);$('part-wrap').classList.toggle('hidden',c!=='servicing');$('litres-wrap').classList.toggle('hidden',c!=='petrol');showAsk();refreshNote();if(!editing)prefillAmt();}
 function setPart(p){part=part===p?'':p;chips($('f-part'),'p',part,setPart);}
 function prefillAmt(){$('f-amt').value=(mode==='pay'&&ptype==='sales')?(db.settings.daily||''):'';}
 function needsNote(){return (mode==='pay'&&ptype==='extra')||(mode==='exp'&&(cat==='servicing'||cat==='misc'));}
@@ -278,8 +286,9 @@ function refreshNote(){
     :cat==='servicing'?'What was wrong and what was done? e.g. front left tyre burst, replaced with used tyre; mechanic: Kofi, Abossey Okai'
     :mode!=='exp'?'':cat==='misc'?'What was it for? e.g. police fine, parking, car wash':'';
 }
+function showAsk(){ $('ask-wrap').classList.toggle('hidden',!(SHARED&&linked&&role==='driver'&&mode==='exp'&&(cat==='servicing'||cat==='misc'))); }
 function resetForm(){
-  editing=null;part='';chips($('f-part'),'p','',setPart);
+  editing=null;$('f-ask').checked=false;part='';chips($('f-part'),'p','',setPart);
   ['f-ref','f-note','f-odo','f-litres'].forEach(i=>$(i).value='');
   $('f-date').value=today();$('f-time').value=now();$('f-how').value='MoMo';$('f-paidby').value='driver';
   setMode(mode);setP('sales');setCat('petrol');prefillAmt();
@@ -289,7 +298,7 @@ function edit(id){
   const x=db.items[id];editing=id;
   setMode(x.kind);if(x.kind==='pay')setP(x.type);else{setCat(x.cat);part=x.part||'';chips($('f-part'),'p',part,setPart);}
   $('f-amt').value=x.amount;$('f-date').value=x.date;$('f-time').value=x.time||'';$('f-how').value=x.how||'MoMo';$('f-ref').value=x.ref||'';
-  $('f-note').value=x.note||'';$('f-odo').value=x.odo||'';$('f-litres').value=x.litres||'';$('f-paidby').value=x.paidby||'driver';
+  $('f-note').value=x.note||'';$('f-odo').value=x.odo||'';$('f-litres').value=x.litres||'';$('f-paidby').value=x.paidby||'driver';$('f-ask').checked=!!x.ask;
   $('save').textContent='Update';$('del').classList.remove('hidden');$('cancel').classList.remove('hidden');go('add');
 }
 $('save').onclick=async()=>{
@@ -300,7 +309,7 @@ $('save').onclick=async()=>{
   if(mode==='earn'){delete x.how;delete x.ref;}
   if(mode==='pay')x.type=ptype;
   else{x.cat=cat;x.paidby=$('f-paidby').value;if(num($('f-odo').value))x.odo=num($('f-odo').value);
-    if(cat==='servicing'&&part)x.part=part;if(cat==='petrol'&&num($('f-litres').value))x.litres=num($('f-litres').value);
+    if(cat==='servicing'&&part)x.part=part;if(!$('ask-wrap').classList.contains('hidden')&&$('f-ask').checked)x.ask=true;if(cat==='petrol'&&num($('f-litres').value))x.litres=num($('f-litres').value);
     if(cat==='servicing'&&x.odo&&/oil|service/i.test((part||'')+' '+note)){db.settings.lastsvc=x.odo;putSettings();}}
   const id=editing||(Date.now().toString(36)+Math.random().toString(36).slice(2,5));
   $('save').disabled=true;
@@ -319,6 +328,15 @@ function rowHTML(id,x){
     ${x.note?`<div style="font-size:13px">${esc(x.note)}</div>`:''}${statusHTML(id,x)}</div><b>${money(x.amount)}</b></div>`;
 }
 function statusHTML(id,x){
+  if(SHARED&&x.kind==='exp'&&x.ask){
+    const st=x.status||'pending';
+    if(role==='owner'&&st==='pending') return `<div style="display:flex;gap:6px;margin-top:6px">
+      <button class="ghost st" data-id="${id}" data-s="ok" style="padding:6px 10px;font-size:13px;border-color:var(--good);color:var(--good)">✅ Approve</button>
+      <button class="ghost st" data-id="${id}" data-s="no" style="padding:6px 10px;font-size:13px">❌ Decline</button></div>`;
+    if(st==='ok') return '<div class="pos" style="font-size:12px;font-weight:600">✅ Approved by owner</div>';
+    if(st==='no') return '<div class="neg" style="font-size:12px;font-weight:600">❌ Declined by owner (not counted)</div>';
+    return '<div class="muted" style="font-size:12px">⏳ Waiting for owner to approve (not counted yet)</div>';
+  }
   if(!SHARED||x.kind!=='pay') return '';
   const st=x.status||'pending';
   if(role==='owner'&&st!=='ok') return `<div style="display:flex;gap:6px;margin-top:6px">
@@ -353,7 +371,8 @@ function renderToday(){
   const due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
   $('service-alert').innerHTML=due&&lastOdo&&lastOdo>=due-500?`<div class="card alert"><b>${lastOdo>=due?'Service overdue':'Service due soon'}</b><div class="muted" style="font-size:13px">Last reading ${lastOdo.toLocaleString()} km · service due at ${due.toLocaleString()} km</div></div>`:'';
 }
-const sum=(list,f)=>list.filter(([,x])=>f(x)).reduce((s,[,x])=>s+x.amount,0);
+const counts=x=>!(x.kind==='exp'&&x.ask&&x.status!=='ok'); // repairs waiting for approval aren't spent yet
+const sum=(list,f)=>list.filter(([,x])=>f(x)&&counts(x)).reduce((s,[,x])=>s+x.amount,0);
 
 /* ---- targets ---- */
 function isWorkDay(d){const n=num(db.settings.days)||7;if(n>=7)return true;if(n===6)return d.getDay()!==0;return d.getDay()!==0&&d.getDay()!==6;}
@@ -382,12 +401,60 @@ function report(){
 function renderPending(){
   const box=$('pending-box');
   if(!(SHARED&&role==='owner')){box.classList.add('hidden');return;}
-  const p=all().filter(([,x])=>x.kind==='pay'&&(x.status||'pending')!=='ok');
+  const p=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||(x.kind==='exp'&&x.ask&&(x.status||'pending')==='pending'));
   box.classList.remove('hidden');
-  box.innerHTML=p.length?`<h3>Needs your confirmation (${p.length})</h3>${p.map(([id,x])=>rowHTML(id,x)).join('')}`:'<h3>Nothing waiting for you ✓</h3><div class="muted" style="font-size:13px">New payments from the driver will show here, and you also get a message in the bot.</div>';
+  box.innerHTML=p.length?`<h3>Needs your confirmation (${p.length})</h3>${p.map(([id,x])=>rowHTML(id,x)).join('')}`:'<h3>Nothing waiting for you ✓</h3><div class="muted" style="font-size:13px">New payments and repair requests from the driver will show here, and you also get a message in the bot.</div>';
   bind(box);
 }
+function renderOwnerDash(){
+  const box=$('owner-dash');
+  if(!(SHARED&&role==='owner')){box.classList.add('hidden');return;}
+  const t=D(today()),m=new Date(t.getFullYear(),t.getMonth(),1,12),mf=iso(m),me=iso(new Date(t.getFullYear(),t.getMonth()+1,0,12));
+  const list=all().filter(([,x])=>x.date>=mf&&x.date<=me);
+  const first=Object.values(db.items).map(x=>x.date).sort()[0]||today(), from=mf<first?first:mf;
+  const daily=num(db.settings.daily), soFar=from>today()?0:daily*workDays(from,today()), full=from>me?0:daily*workDays(from,me);
+  const got=sum(list,x=>x.kind==='pay'&&x.type==='sales'), conf=sum(list,x=>x.kind==='pay'&&x.type==='sales'&&x.status==='ok');
+  const owed=soFar-got, pend=all().filter(([,x])=>(x.kind==='pay'&&(x.status||'pending')!=='ok')||(x.kind==='exp'&&x.ask&&(x.status||'pending')==='pending')).length;
+  box.classList.remove('hidden');
+  box.innerHTML=`<div class="muted">${m.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}${db.settings.car?' · '+esc(db.settings.car):''}</div>
+    <div class="big">${money(got)} <span class="muted" style="font-size:14px;font-weight:400">received</span></div>
+    <div class="bar"><div style="width:${full?Math.min(100,got/full*100):0}%"></div></div>
+    <div class="row"><span>Confirmed by you</span><b>${money(conf)}</b></div>
+    <div class="row"><span>Target so far</span><b>${money(soFar)}</b></div>
+    <div class="row"><span>${owed>0?'Still owed':'Status'}</span><span class="status ${owed>0?'no':'ok'}">${owed>0?money(owed)+' behind':'On track ✓'}</span></div>
+    <div class="row"><span>Waiting for you</span><b>${pend?pend+' item'+(pend>1?'s':''):'Nothing'}</b></div>`;
+}
+async function renderCars(){
+  const box=$('cars-box'), mine=books.filter(b=>b.role==='owner');
+  if(!(SHARED&&role==='owner'&&mine.length>1)){box.classList.add('hidden');return;}
+  box.classList.remove('hidden'); box.innerHTML='<h3>All your cars</h3><div class="muted">Loading…</div>';
+  try{
+    const r=await api('overview');
+    box.innerHTML='<h3>All your cars · this month</h3>'+r.cars.map((c,i)=>{const owed=c.targetSoFar-c.sales;return `<div class="row item car" data-id="${c.id}" style="cursor:pointer"><div><b>${esc(c.car||'Car '+(i+1))}</b>${c.id===curBook?' <span class="muted">(showing)</span>':''}
+      <div class="muted">${c.linked?'':'No driver yet · '}${c.pending?c.pending+' waiting · ':''}expenses ${money(c.expenses)}</div></div>
+      <div style="text-align:right"><b>${money(c.sales)}</b><div class="${owed>0?'neg':'pos'}" style="font-size:12px">${owed>0?money(owed)+' behind':'on track'}</div></div></div>`;}).join('')+
+      `<div class="row"><span><b>Total received</b></span><b>${money(r.cars.reduce((t,c)=>t+c.sales,0))}</b></div>`;
+    box.querySelectorAll('.car').forEach(el=>el.onclick=()=>switchBook(el.dataset.id));
+  }catch(e){ box.innerHTML='<h3>All your cars</h3><div class="muted">'+esc(e.message)+'</div>'; }
+}
+function renderHealth(){
+  const s=db.settings, items=Object.values(db.items);
+  const odo=Math.max(0,...items.map(x=>x.odo||0)), due=num(s.lastsvc)&&num(s.svc)?num(s.lastsvc)+num(s.svc):0;
+  const reps=items.filter(x=>x.kind==='exp'&&x.cat==='servicing'&&counts(x)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+  const left=due&&odo?due-odo:null;
+  $('health-box').innerHTML=`<h3>Car health</h3>
+    <div class="row"><span>Latest mileage</span><b>${odo?odo.toLocaleString()+' km':'Not logged yet'}</b></div>
+    <div class="row"><span>Next service</span><b class="${left!==null&&left<=500?'neg':''}">${due?due.toLocaleString()+' km'+(left!==null?(left<=0?' · overdue':' · '+left.toLocaleString()+' km to go'):''):'Set it in Settings'}</b></div>
+    ${reps.length?'<div class="muted" style="font-size:13px;margin-top:6px">Recent repairs</div>'+reps.map(x=>`<div class="row"><span>${nice(x.date)} · ${esc(x.part||'Repair')}${x.note?'<div class="muted" style="font-size:12px">'+esc(x.note)+'</div>':''}</span><b>${money(x.amount)}</b></div>`).join(''):'<div class="muted" style="font-size:13px">No repairs logged yet.</div>'}`;
+}
+$('statement').onclick=async()=>{
+  const m=period==='month'?range().from.slice(0,7):today().slice(0,7);
+  try{ const r=await api('statement',{month:m}); try{ tg.openLink(r.url); }catch(e){ window.open(r.url,'_blank'); } }catch(e){ toast(e.message); }
+};
 function renderList(){
+  renderOwnerDash(); renderCars(); renderHealth();
+  $('statement').classList.toggle('hidden',!SHARED);
+  $('statement').textContent='Download statement for '+(period==='month'?D(range().from).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):D(today()).toLocaleDateString('en-GB',{month:'long',year:'numeric'}));
   renderPending();
   $('seg').innerHTML=[['week','Week'],['month','Month'],['all','All time']].map(([k,t])=>`<button data-k="${k}" class="${k===period?'on':''}">${t}</button>`).join('');
   $('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{period=b.dataset.k;offset=0;renderList();});
@@ -442,6 +509,8 @@ function previewTarget(){const d=num($('s-daily').value),n=num($('s-days').value
 ['s-daily','s-days'].forEach(i=>$(i).addEventListener('input',previewTarget));
 function renderLink(){
   const box=$('link-box'); if(!SHARED){box.classList.add('hidden');return;}
+  setTimeout(()=>{ if(role==='owner'&&!$('add-car')){ const b=document.createElement('button'); b.id='add-car'; b.className='ghost'; b.style.cssText='width:100%;margin-top:8px'; b.textContent='+ Add another car'; box.appendChild(b);
+    b.onclick=()=>ask('Add another car? You will get a new invite link for its driver.',async ok=>{ if(!ok)return; try{ useServer(await api('start',{role:'owner',another:true})); applyRole(); go('set'); toast('New car added. Set its name, then invite its driver'); }catch(e){toast(e.message);} }); } },0);
   const other=role==='driver'?'owner':'driver';
   box.classList.remove('hidden');
   box.innerHTML=`<h3>People</h3><div class="row"><span>You are the</span><b>${role}</b></div>`+(linked
@@ -495,13 +564,20 @@ function greet(){
   $('title').textContent='CarBook';
   const who=SHARED?(role==='owner'?'Owner':'Driver'):'';
   $('hello').textContent=[who,db.settings.car].filter(Boolean).join(' · ')||'Payments to the owner and car expenses';
+  const pick=$('car-pick');
+  if(SHARED&&books.length>1){ pick.classList.remove('hidden');
+    pick.innerHTML=books.map((b,i)=>`<option value="${b.id}" ${b.id===curBook?'selected':''}>${esc(b.car||'Car '+(i+1))}${b.role==='driver'?' (you drive)':''}${b.linked?'':' · not linked'}</option>`).join('');
+    pick.onchange=()=>switchBook(pick.value);
+  } else pick.classList.add('hidden');
 }
 function go(v){['welcome','add','list','set'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='list')renderList();if(v==='set')fillSet();if(v==='add')renderToday();window.scrollTo(0,0);}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+async function switchBook(id){ if(id===curBook) return; const prev=curBook; curBook=id;
+  try{ useServer(await api('me')); applyRole(); }catch(e){ curBook=prev; toast(e.message); } }
 function applyRole(){
   document.querySelector('.tabs [data-v=add]').classList.toggle('hidden',SHARED&&role==='owner');
   document.querySelector('.tabs').classList.remove('hidden');
-  storeInfo(); greet(); resetForm(); renderReset();
+  storeInfo(); greet(); resetForm(); renderReset(); showAsk();
   go(SHARED&&role==='owner'?'list':'add');
 }
 async function begin(r){ for(const b of ['as-driver','as-owner']) $(b).disabled=true;
