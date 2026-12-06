@@ -56,6 +56,7 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
 <body>
 <header><h1 id="title">CarBook</h1><div class="sub" id="hello">Payments to the owner and car expenses</div></header>
 <main>
+<div id="reset-banner"></div>
 
 <!-- WELCOME (first time, shared mode) -->
 <section id="v-welcome" class="hidden">
@@ -168,6 +169,7 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 14px;cursor:pointer
     <label for="s-lastsvc">Odometer at last service (km)</label><input id="s-lastsvc" inputmode="numeric" placeholder="e.g. 80000">
   </div>
   <button class="primary" id="save-set">Save settings</button>
+  <div class="card" id="reset-box"></div>
   <div class="card">
     <div class="row"><span>Download everything (CSV for Excel)</span><button class="ghost" id="csv">Export</button></div>
     <div class="row"><span class="muted" id="store-info"></span></div>
@@ -187,7 +189,7 @@ const tg=window.Telegram&&window.Telegram.WebApp, inTG=!!(tg&&tg.initData);
 /* Address of the CarBook server on Cloudflare. Leave empty to keep records only on the phone. */
 const API='https://carbook.tenplusdigitalone.workers.dev';
 const SHARED=inTG&&!!API;
-let role='driver', linked=false;
+let role='driver', linked=false, resetReq=null;
 async function api(path,body){
   const r=await fetch(API.replace(/\/$/,'')+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':tg.initData},body:JSON.stringify(body||{})});
   const j=await r.json().catch(()=>({error:'Could not reach the CarBook server'}));
@@ -220,7 +222,7 @@ const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY)||'null');}catc
 const lsSet=()=>{try{localStorage.setItem(LKEY,JSON.stringify(db));}catch(e){}};
 const cs=(fn,...a)=>new Promise(r=>{try{CS[fn](...a,(e,v)=>r(e?null:v));}catch(e){r(null);}});
 function useServer(r){
-  role=r.book.role; linked=r.book.linked;
+  role=r.book.role; linked=r.book.linked; resetReq=r.book.reset||null;
   db={settings:Object.assign({daily:200,days:7,svc:5000},r.book.settings||{}),items:r.items||{}};
 }
 async function load(){
@@ -451,7 +453,36 @@ function renderLink(){
     }catch(e){toast(e.message);} };
   if($('unlink')) $('unlink').onclick=()=>ask(`Remove the ${other} from this CarBook? They will no longer see it.`,async ok=>{ if(!ok)return; try{ await api('unlink'); linked=false; renderLink(); toast('Removed'); }catch(e){toast(e.message);} });
 }
-function fillSet(){const s=db.settings;renderLink();$('s-car').value=s.car||'';$('s-daily').value=s.daily??200;$('s-days').value=String(s.days||7);$('s-svc').value=s.svc||'';$('s-lastsvc').value=s.lastsvc||'';previewTarget();}
+function refreshAll(){ renderReset(); greet(); if(!$('v-add').classList.contains('hidden')) renderToday(); if(!$('v-list').classList.contains('hidden')) renderList(); if(!$('v-set').classList.contains('hidden')) fillSet(); }
+function renderReset(){
+  const other=role==='driver'?'owner':'driver', box=$('reset-box'), ban=$('reset-banner');
+  ban.innerHTML='';
+  if(SHARED&&resetReq&&resetReq.by!==role){
+    ban.innerHTML=`<div class="card alert"><b>The ${resetReq.by} wants to reset CarBook</b>
+      <div class="muted" style="font-size:13px;margin:4px 0 8px">This deletes every entry for both of you and puts the targets back to default. It can't be undone. Nothing is deleted unless you agree.</div>
+      <div class="grid2"><button class="ghost" id="rs-no">Decline</button><button class="danger" id="rs-ok" style="margin-top:0">Agree to reset</button></div></div>`;
+    $('rs-ok').onclick=()=>ask('Delete ALL entries for both of you? This cannot be undone.',async ok=>{ if(!ok)return; try{ useServer(await api('reset_respond',{agree:true})); toast('CarBook has been reset'); refreshAll(); }catch(e){toast(e.message);} });
+    $('rs-no').onclick=async()=>{ try{ useServer(await api('reset_respond',{agree:false})); toast('Reset declined'); refreshAll(); }catch(e){toast(e.message);} };
+  }
+  if(!box) return;
+  let h='<h3>Start fresh</h3>';
+  if(SHARED&&resetReq&&resetReq.by===role){
+    h+=`<div class="muted" style="font-size:13px;margin-bottom:8px">You asked to reset all entries. Waiting for the ${other} to agree. Nothing is deleted until they do.</div><button class="ghost" id="rs-cancel" style="width:100%">Cancel the request</button>`;
+  } else if(SHARED&&resetReq){
+    h+='<div class="muted" style="font-size:13px">The '+resetReq.by+' has asked for a reset. See the message at the top.</div>';
+  } else {
+    h+=`<div class="muted" style="font-size:13px;margin-bottom:8px">Delete every entry and put the targets back to default, for example after testing.${SHARED&&linked?' The '+other+' has to agree before anything is deleted.':''}</div><button class="danger" id="rs-req" style="margin-top:0">Reset all entries</button>`;
+  }
+  box.innerHTML=h;
+  if($('rs-cancel')) $('rs-cancel').onclick=async()=>{ try{ useServer(await api('reset_cancel')); toast('Request cancelled'); refreshAll(); }catch(e){toast(e.message);} };
+  if($('rs-req')) $('rs-req').onclick=()=>ask(SHARED&&linked?`Ask the ${other} to agree to deleting ALL entries?`:'Delete ALL entries? This cannot be undone.',async ok=>{ if(!ok)return;
+    try{
+      if(SHARED){ useServer(await api('reset_request')); toast(linked?'Request sent to the '+other:'CarBook has been reset'); }
+      else { if(CS){ const keys=(await cs('getKeys')||[]).filter(k=>k.startsWith('i_')); if(keys.length) await cs('removeItems',keys); } db.items={}; db.settings=Object.assign(db.settings,{daily:200,days:7}); lsSet(); toast('CarBook has been reset'); }
+      refreshAll();
+    }catch(e){toast(e.message);} });
+}
+function fillSet(){const s=db.settings;renderLink();renderReset();$('s-car').value=s.car||'';$('s-daily').value=s.daily??200;$('s-days').value=String(s.days||7);$('s-svc').value=s.svc||'';$('s-lastsvc').value=s.lastsvc||'';previewTarget();}
 $('save-set').onclick=async()=>{Object.assign(db.settings,{car:$('s-car').value.trim(),daily:num($('s-daily').value),days:num($('s-days').value)||7,svc:num($('s-svc').value),lastsvc:num($('s-lastsvc').value)});try{await putSettings();}catch(e){toast(e.message);return;}greet();haptic();toast('Settings saved');};
 $('csv').onclick=()=>{
   const rows=[['Date','Time','Kind','Type','Part','Amount (GHS)','Paid by','Method','Reference','Odometer km','Litres','Details']];
@@ -470,7 +501,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.
 function applyRole(){
   document.querySelector('.tabs [data-v=add]').classList.toggle('hidden',SHARED&&role==='owner');
   document.querySelector('.tabs').classList.remove('hidden');
-  storeInfo(); greet(); resetForm();
+  storeInfo(); greet(); resetForm(); renderReset();
   go(SHARED&&role==='owner'?'list':'add');
 }
 async function begin(r){ for(const b of ['as-driver','as-owner']) $(b).disabled=true;

@@ -8,6 +8,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS items_book ON items(book_id)`,
   `CREATE INDEX IF NOT EXISTS books_driver ON books(driver_id)`,
   `CREATE INDEX IF NOT EXISTS books_owner ON books(owner_id)`,
+  `CREATE TABLE IF NOT EXISTS resets (book_id TEXT PRIMARY KEY, by_role TEXT NOT NULL, at INTEGER NOT NULL)`,
 ];
 let schemaReady = false;
 async function ensureSchema(env) {
@@ -61,6 +62,41 @@ const getBook = (env, id) => env.DB.prepare('SELECT * FROM books WHERE id=?').bi
 function bookOut(b, uid) {
   return { id: b.id, role: b.driver_id === uid ? 'driver' : 'owner', linked: !!(b.driver_id && b.owner_id), settings: JSON.parse(b.settings || '{}') };
 }
+const RESET_TTL = 48 * 3600 * 1000;
+async function resetOf(env, bookId) {
+  const r = await env.DB.prepare('SELECT by_role, at FROM resets WHERE book_id=?').bind(bookId).first();
+  if (!r) return null;
+  if (Date.now() - r.at > RESET_TTL) { await env.DB.prepare('DELETE FROM resets WHERE book_id=?').bind(bookId).run(); return null; }
+  return { by: r.by_role, at: r.at };
+}
+async function full(env, book, uid) {
+  const out = bookOut(book, uid);
+  out.reset = await resetOf(env, book.id);
+  return json({ book: out, items: await itemsOf(env, book.id, out.role) });
+}
+async function wipe(env, book) { // delete every entry and go back to default targets; the two people stay linked
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM items WHERE book_id=?').bind(book.id),
+    env.DB.prepare('DELETE FROM resets WHERE book_id=?').bind(book.id),
+    env.DB.prepare('UPDATE books SET settings=? WHERE id=?').bind(JSON.stringify({ daily: 200, days: 7 }), book.id),
+  ]);
+}
+const resetKb = id => ({ inline_keyboard: [[{ text: '✅ Agree to reset', callback_data: 'rs_ok:' + id }, { text: '❌ Decline', callback_data: 'rs_no:' + id }]] });
+async function respondReset(env, book, role, agree) {
+  const r = await resetOf(env, book.id);
+  if (!r) return { error: 'There is no reset request waiting.' };
+  if (r.by === role) return { error: 'You asked for this reset. The other person has to agree.' };
+  const otherId = r.by === 'driver' ? book.driver_id : book.owner_id;
+  if (agree) {
+    await wipe(env, book);
+    const msg = '🧹 CarBook has been reset. All entries were deleted by agreement of both the driver and the owner. You can start logging again.';
+    for (const id of [book.driver_id, book.owner_id]) if (id) await tg(env, 'sendMessage', { chat_id: id, text: msg, reply_markup: openBtn(env) });
+  } else {
+    await env.DB.prepare('DELETE FROM resets WHERE book_id=?').bind(book.id).run();
+    if (otherId) await tg(env, 'sendMessage', { chat_id: otherId, text: `❌ The ${role} declined the request to reset all entries. Nothing was deleted.` });
+  }
+  return { ok: true };
+}
 async function itemsOf(env, bookId, role) {
   const { results } = await env.DB.prepare('SELECT id,data,status,status_at FROM items WHERE book_id=?').bind(bookId).all();
   const out = {};
@@ -104,7 +140,7 @@ async function api(req, env, path) {
 
   if (path === 'me') {
     if (!book) return json({ book: null, items: {} });
-    return json({ book: bookOut(book, uid), items: await itemsOf(env, book.id, bookOut(book, uid).role) });
+    return full(env, book, uid);
   }
 
   if (path === 'start') { // first use: pick a role and create a new private book (imports anything saved on the phone)
@@ -119,7 +155,7 @@ async function api(req, env, path) {
       await env.DB.batch(stmts);
       book = await getBook(env, id);
     }
-    return json({ book: bookOut(book, uid), items: await itemsOf(env, book.id, bookOut(book, uid).role) });
+    return full(env, book, uid);
   }
 
   if (path === 'join') { // joining from inside the app with a code
@@ -127,7 +163,7 @@ async function api(req, env, path) {
     const r = await joinBook(env, String(body.code || '').trim().toLowerCase().replace(/^.*join_/, ''), uid);
     if (r.error) return err(r.error);
     book = await getBook(env, r.book.id);
-    return json({ book: bookOut(book, uid), items: await itemsOf(env, book.id, bookOut(book, uid).role) });
+    return full(env, book, uid);
   }
 
   if (!book) return err('No CarBook yet', 404);
@@ -177,6 +213,34 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
 
+  if (path === 'reset_request') {
+    const role = isDriver ? 'driver' : 'owner';
+    if (!(book.driver_id && book.owner_id)) { await wipe(env, book); return full(env, book, uid); } // alone: no one else to ask
+    const r = await resetOf(env, book.id);
+    if (r && r.by !== role) return err(`The ${r.by} has already asked for a reset. You can agree to it instead.`, 409);
+    await env.DB.prepare('INSERT OR REPLACE INTO resets (book_id, by_role, at) VALUES (?,?,?)').bind(book.id, role, Date.now()).run();
+    const otherId = isDriver ? book.owner_id : book.driver_id;
+    await tg(env, 'sendMessage', { chat_id: otherId, parse_mode: 'HTML', reply_markup: resetKb(book.id),
+      text: `🧹 The ${role} wants to <b>reset CarBook</b>. This deletes <b>every entry</b> (payments, expenses and earnings) for both of you and puts the targets back to default. It can't be undone.\n\nNothing is deleted unless you agree. The request expires in 48 hours.` });
+    return full(env, book, uid);
+  }
+
+  if (path === 'reset_respond') {
+    const r = await respondReset(env, book, isDriver ? 'driver' : 'owner', !!body.agree);
+    if (r.error) return err(r.error, 409);
+    return full(env, book, uid);
+  }
+
+  if (path === 'reset_cancel') {
+    const r = await resetOf(env, book.id), role = isDriver ? 'driver' : 'owner';
+    if (r && r.by === role) {
+      await env.DB.prepare('DELETE FROM resets WHERE book_id=?').bind(book.id).run();
+      const otherId = isDriver ? book.owner_id : book.driver_id;
+      if (otherId) await tg(env, 'sendMessage', { chat_id: otherId, text: `The ${role} cancelled the reset request. Nothing was deleted.` });
+    }
+    return full(env, book, uid);
+  }
+
   if (path === 'status') {
     if (isDriver) return err('Only the owner confirms payments', 403);
     if (!['ok', 'no'].includes(body.status)) return err('bad status');
@@ -213,6 +277,13 @@ async function webhook(req, env) {
   if (u.callback_query) {
     const q = u.callback_query, [act, id] = (q.data || '').split(':');
     const book = await getBookFor(env, q.from.id);
+    if (act === 'rs_ok' || act === 'rs_no') {
+      if (!book || book.id !== id) { await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'This request is not for you.' }); return new Response('ok'); }
+      const r = await respondReset(env, book, book.driver_id === q.from.id ? 'driver' : 'owner', act === 'rs_ok');
+      await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: r.error || (act === 'rs_ok' ? 'CarBook has been reset' : 'Reset declined') });
+      if (!r.error && q.message) await tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: act === 'rs_ok' ? '🧹 You agreed. All entries were deleted.' : '❌ You declined the reset. Nothing was deleted.' });
+      return new Response('ok');
+    }
     if (!book || book.owner_id !== q.from.id) { await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Only the owner can confirm.' }); return new Response('ok'); }
     const x = await setStatus(env, book, id, act === 'ok' ? 'ok' : 'no');
     await tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text: x ? (act === 'ok' ? 'Marked as received' : 'Driver has been told') : 'Entry not found' });
